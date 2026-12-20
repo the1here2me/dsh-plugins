@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.11] - 2026-12-20
+
+### Changed
+
+- Intercept plain native New session requests at `uiWorkspace.startSession(workspaceId)`. After choosing a workspace in DSH's native dropdown, the plugin now opens the folder picker restricted to that workspace's bound directory trees; selecting a concrete folder creates and opens the session. Programmatic calls carrying a prompt are passed through unchanged.
+- The workspace-tree New session actions also use the same folder picker. Native startSession is restored when the plugin unloads.
+
 ## [1.3.10] - 2026-12-20
 
 ### Changed
