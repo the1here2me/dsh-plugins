@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1] - 2026-12-21
+
+### Fixed
+
+- Closing all tabs now survives restart: unrelated pointer or keyboard activity only marks a pending release, and `closedAll` is cleared only after that input actually opens a non-null session. Automatic startup blank views continue to be cleared and are never added as tabs.
+- Existing-session **Change directory** no longer writes a display-only directory record while DSH keeps the original cwd. DSH treats the session header cwd as immutable and exposes no in-place relocation API, so the action now refuses explicitly without touching records, history, artifacts or pending jobs, and tells the user to create a new session in the target folder.
+
 ## [1.4.0] - 2026-12-21
 
 ### Added

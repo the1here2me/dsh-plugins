@@ -265,7 +265,7 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.4.0')
+  assert.equal(manifest.version, '1.4.1')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
@@ -311,7 +311,8 @@ try {
   assert.match(clientSource, /className: 'wt-picker-check' \+ \(current \? ' wt-picker-check-disabled' : ''\)/)
   assert.match(clientSource, /type: 'checkbox', checked: selected === parent, disabled: current,[^\n]*onChange: \(\) => \{ if \(!current\) setSelected\(parent\) \}/)
   assert.match(clientSource, /type: 'checkbox', checked: selected === path, disabled: current,[^\n]*onChange: \(\) => \{ if \(!current\) setSelected\(path\) \}/)
-  assert.match(clientSource, /setPicker\(\{ kind: 'session', sessionId: session\.id, currentDirectory: sessionDirectory\(session\) \?\? '', title: t\('pickerTitleChange'\) \}\)/)
+  assert.match(clientSource, /function startSessionRelocation\(session\) \{[\s\S]*?notify\(t\('directoryRelocationUnsupported'\), 'error'\)/)
+  assert.doesNotMatch(clientSource, /setPicker\(\{ kind: 'session'/)
   assert.match(clientSource, /currentDirectory: picker\.currentDirectory \?\? ''/)
   assert.match(clientSource, /\.wt-picker-check-box\{[^}]*box-sizing:border-box;[^}]*border-radius:4px;[^}]*color:var\(--dsw-alias-bg-base\)/)
   assert.match(clientSource, /\.wt-picker-check input:checked\+\.wt-picker-check-box\{border-color:var\(--dsw-alias-label-primary\);background:var\(--dsw-alias-label-primary\)\}/)
@@ -350,6 +351,9 @@ try {
   assert.match(clientSource, /setTabsClosedAll: async closed =>/)
   assert.match(clientSource, /if \(!prefsLoaded \|\| activeId === null\) return/)
   assert.match(clientSource, /if \(closedAllRef\.current\)[\s\S]*?host\.clearSession\(\)/)
+  assert.match(clientSource, /if \(closedAllRef\.current\) pendingReleaseRef\.current = true/)
+  assert.match(clientSource, /if \(pendingReleaseRef\.current\) \{[\s\S]*?pendingReleaseRef\.current = false[\s\S]*?persistClosedAll\(false\)[\s\S]*?\} else \{[\s\S]*?host\.clearSession\(\)/)
+  assert.doesNotMatch(clientSource, /if \(closedAllRef\.current\) persistClosedAll\(false\)/)
   assert.match(clientSource, /if \(!hasVisible\) persistClosedAll\(true\)/)
   assert.match(fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8'), /sub === '\/tabs\/closed-all'/)
   assert.match(fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8'), /removeSessionProjectionCache\(sessionId\)/)
@@ -628,8 +632,8 @@ try {
   assert.equal(degradedViews[0].id, 'session-conflict-fallback')
   assert.equal(degradedViews[0].directory, fallbackRoot)
 
-  // Changing a session's directory from the context menu is immediate and
-  // metadata-only. It also drops obsolete offline jobs for that session.
+  // Existing-session relocation must refuse explicitly instead of silently
+  // rewriting only the tree's display metadata.
   const liveHome = path.join(sandbox, 'live-home')
   const liveRoot = path.join(liveHome, 'workspace')
   const liveNested = path.join(liveRoot, 'manager')
@@ -656,29 +660,20 @@ try {
     { id: 'other-session-job', kind: 'session', sessions: [{ sessionId: 'session-other', fromCwd: liveOther, toCwd: liveRoot }] },
     { id: 'workspace-job', kind: 'workspace-root', workspaceId: 'ws-a', sessions: [] },
   ], null, 2))
-  const liveResult = await relocateSessionNow(liveCtx, 'session-live-change', liveNested)
-  assert.equal(liveResult.metadataOnly, true)
-  assert.equal(liveResult.from, liveRoot)
-  assert.equal(liveResult.to, liveNested)
-  assert.equal(liveResult.removedPendingJobs, 1)
-  assert.equal(__testing.readSessionDirectoryState().sessions['session-live-change'].path, liveNested)
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', liveNested), /不支持原地更换/)
+  assert.equal(__testing.readSessionDirectoryState().sessions['session-live-change'].path, liveRoot)
   const liveAfterMove = await __testing.sessionViews(liveCtx)
-  assert.equal(liveAfterMove[0].directory, liveNested, 'session appears under the chosen directory immediately')
+  assert.equal(liveAfterMove[0].directory, liveRoot, 'refused relocation leaves the recorded directory unchanged')
   assert.equal(liveAfterMove[0].cwd, liveOldCwd, 'raw DSH header is not rewritten')
   assert.deepEqual(fs.readFileSync(path.join(liveFixture.dir, 'session.v4.jsonl.zstd')), liveFixture.bytes, 'DSH artifact bytes are untouched')
   assert.equal(fs.existsSync(sessionMigrate.targetSessionDirectory(path.join(liveHome, 'sessions'), liveNested, 'session-live-change')), false)
-  assert.deepEqual(JSON.parse(fs.readFileSync(liveQueueFile, 'utf8')).map(job => job.id), ['other-session-job', 'workspace-job'], 'only obsolete jobs for this session are removed')
+  assert.deepEqual(JSON.parse(fs.readFileSync(liveQueueFile, 'utf8')).map(job => job.id), ['obsolete-session-job', 'other-session-job', 'workspace-job'], 'refused relocation does not alter offline queue jobs')
   liveItems[0].running = true
-  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', liveOther), /正在运行/)
-  assert.equal(__testing.readSessionDirectoryState().sessions['session-live-change'].path, liveNested, 'running session keeps its directory')
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', liveOther), /不支持原地更换/)
+  assert.equal(__testing.readSessionDirectoryState().sessions['session-live-change'].path, liveRoot)
   liveItems[0].running = false
-  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', liveNested), /已经在该目录/)
-  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', sandbox), /不在任何已绑定/)
-  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-missing', liveOther), /不存在/)
-  const liveBack = await relocateSessionNow(liveCtx, 'session-live-change', liveRoot)
-  assert.equal(liveBack.from, liveNested)
-  assert.equal(liveBack.to, liveRoot)
-  assert.equal((await __testing.sessionViews(liveCtx))[0].directory, liveRoot)
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', liveNested), /不支持原地更换/)
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-missing', liveOther), /不支持原地更换/)
   assert.deepEqual(fs.readFileSync(path.join(liveFixture.dir, 'session.v4.jsonl.zstd')), liveFixture.bytes)
   console.log('workspace-tree offline tests passed')
 } finally {

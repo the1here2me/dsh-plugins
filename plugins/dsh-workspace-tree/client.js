@@ -41,6 +41,7 @@ window.__ModuleLoader__.load({
       changeWorkspaceHint: '只修改目录与工作区的归属关系，不移动、复制或删除磁盘文件，也不修改会话历史。',
       chooseTargetWorkspace: '目标工作区', noticeWorkspaceChanged: '已更换所属工作区',
       relocateDirectory: '重新绑定目录', changeSessionDirectory: '更换目录',
+      directoryRelocationUnsupported: 'DSH 不支持原地更换已有会话的目录；请在目标文件夹中右键选择“新建会话”，原会话和历史保持不变',
       pickerTitleChange: '选择会话的新目录',
       pickerSearch: '搜索目录名称…', pickerEmpty: '没有匹配的子目录', pickerSearching: '正在搜索…', pickerSelect: '选择此目录', pickerCurrentDirectory: '当前会话目录（不可选择）', pickerCancel: '取消',
       pickerWarning: '仅变更插件中的会话目录归属，不修改 DSH 会话头或历史正文；确认后立即生效并刷新树。请先关闭该会话页签并停止运行。',
@@ -81,6 +82,7 @@ window.__ModuleLoader__.load({
       changeWorkspaceHint: 'Only changes which workspace owns this directory. No files are moved, copied, or deleted, and session history is unchanged.',
       chooseTargetWorkspace: 'Target workspace', noticeWorkspaceChanged: 'Owning workspace changed',
       relocateDirectory: 'Rebind directory', changeSessionDirectory: 'Change directory',
+      directoryRelocationUnsupported: 'DSH cannot move an existing session in place. Right-click the target folder and choose New session instead; the original session and history stay unchanged.',
       pickerTitleChange: 'Choose the new session directory',
       pickerSearch: 'Search folder names…', pickerEmpty: 'No matching subdirectories', pickerSearching: 'Searching…', pickerSelect: 'Select this folder', pickerCurrentDirectory: 'Current session directory (locked)', pickerCancel: 'Cancel',
       pickerWarning: 'Changes only the plugin’s session directory binding and refreshes the tree immediately on confirmation. DSH session headers and message history are not edited. Close this session tab and stop it first.',
@@ -397,6 +399,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const stripRef = useRef(null)
       const previousActive = useRef(null)
       const closedAllRef = useRef(false)
+      const pendingReleaseRef = useRef(false)
       const closedWriteRef = useRef(Promise.resolve())
 
       const persistClosedAll = useCallback(closed => {
@@ -420,16 +423,19 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }, [host])
 
       useEffect(() => {
-        const releaseOnUserInput = () => {
-          if (closedAllRef.current) persistClosedAll(false)
+        // A startup click may be unrelated to session opening. Do not release
+        // closed-all immediately: wait until that input actually produces a
+        // non-null active session (native New/Open), then keep that session.
+        const markUserInput = () => {
+          if (closedAllRef.current) pendingReleaseRef.current = true
         }
-        window.addEventListener('pointerdown', releaseOnUserInput, true)
-        window.addEventListener('keydown', releaseOnUserInput, true)
+        window.addEventListener('pointerdown', markUserInput, true)
+        window.addEventListener('keydown', markUserInput, true)
         return () => {
-          window.removeEventListener('pointerdown', releaseOnUserInput, true)
-          window.removeEventListener('keydown', releaseOnUserInput, true)
+          window.removeEventListener('pointerdown', markUserInput, true)
+          window.removeEventListener('keydown', markUserInput, true)
         }
-      }, [persistClosedAll])
+      }, [])
 
       useEffect(() => {
         const onWindowFocus = () => setWindowFocused(true)
@@ -448,11 +454,17 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       useLayoutEffect(() => {
         if (!prefsLoaded || activeId === null) return
         if (closedAllRef.current) {
-          // DSH restores or creates a blank main view at startup. The user
-          // deliberately closed every tab earlier, so dismiss that automatic
-          // view instead of turning it into a fresh tab.
-          try { host.clearSession() } catch (error) { console.error('[workspace-tree] clear automatic startup view failed', error) }
-          return
+          if (pendingReleaseRef.current) {
+            pendingReleaseRef.current = false
+            persistClosedAll(false)
+          } else {
+            // DSH restores or creates a blank main view at startup. The user
+            // deliberately closed every tab earlier, so dismiss that automatic
+            // view instead of turning it into a fresh tab. Unrelated pointer
+            // or keyboard activity never clears this preference.
+            try { host.clearSession() } catch (error) { console.error('[workspace-tree] clear automatic startup view failed', error) }
+            return
+          }
         }
         setOrder(prev => prev.includes(activeId) ? prev : [...prev, activeId])
         if (previousActive.current !== null && previousActive.current !== activeId) {
@@ -1609,11 +1621,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         host.openMenu({ kind: 'workspaceTree.session', value: { id: session.id, path: folderPath, title: folderTitle, archived: session.archived === true, running: listed.running === true } }, { x: event.clientX, y: event.clientY })
       }
       function startSessionRelocation(session) {
-        if (session.running === true) { notify(t('pickerBlockedRunning'), 'error'); return }
-        const snapshot = host.getSnapshot()
-        const live = Object.values(snapshot?.byId ?? {}).find(row => (row.id ?? row.sessionId) === session.id)
-        if ((live?.retainedBy?.mainView ?? 0) > 0) { notify(t('pickerBlockedOpen'), 'error'); return }
-        setPicker({ kind: 'session', sessionId: session.id, currentDirectory: sessionDirectory(session) ?? '', title: t('pickerTitleChange') })
+        void session
+        notify(t('directoryRelocationUnsupported'), 'error')
       }
       async function choosePicked(target) {
         const current = picker

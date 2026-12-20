@@ -808,32 +808,16 @@ function removePendingSessionJobs(sessionId) {
 }
 
 /**
- * Change one idle session's plugin-owned directory immediately. This updates
- * only session-directories.json (the UI grouping/count source); DSH session
- * headers and event files remain untouched. Obsolete offline jobs for this
- * session are dropped so a later manual executor cannot move stale files.
+ * DSH 0.3.0-rc.4 treats a session header's cwd as immutable. There is no
+ * public API to move an existing session in place; rewriting only the tree's
+ * display record would make the UI claim a move that DSH does not honor.
+ * Refuse explicitly and leave records, queue jobs and DSH artifacts untouched.
  */
 export async function relocateSessionNow(ctx, sessionId, toCwd) {
-  if (typeof toCwd !== 'string' || !path.isAbsolute(toCwd)) throw new Error('请选择有效的目标文件夹')
-  const target = path.resolve(toCwd)
-  if (!isDirectory(target)) throw new Error('目标目录不存在或不是文件夹')
-  const workspaces = readWorkspaces(ctx)
-  if (!workspaces.some(item => item.directories.some(entry => isUnderPath(entry.path, target)))) throw new Error('目标目录不在任何已绑定的工作区目录内')
-  const sessions = await sessionViews(ctx)
-  const session = sessions.find(item => item.id === sessionId)
-  if (session === undefined) throw new Error('会话不存在或已删除')
-  if (session.running === true) throw new Error('会话正在运行，请先停止再更换目录')
-  let removedPendingJobs = 0
-  try { removedPendingJobs = removePendingSessionJobs(sessionId) } catch (error) {
-    warn(ctx, '清理旧离线任务失败：', errorMessage(error))
-  }
-  const previous = typeof session.directory === 'string' && session.directory.length > 0 ? session.directory : session.cwd
-  if (typeof previous === 'string' && normalizeForCompare(previous) === normalizeForCompare(target)) throw new Error('会话已经在该目录')
-  const state = readSessionDirectoryState()
-  state.sessions[sessionId] = { path: target, updatedAt: new Date().toISOString() }
-  writeSessionDirectoryState(state)
-  appendRelocationHistory({ status: 'completed', kind: 'session-live', sessionId, from: previous ?? null, to: target, removedPendingJobs, metadataOnly: true })
-  return { sessionId, from: previous ?? null, to: target, removedPendingJobs, metadataOnly: true }
+  void ctx
+  void sessionId
+  void toCwd
+  throw new Error('DSH 不支持原地更换已有会话的目录；请在目标文件夹中右键选择“新建会话”，原会话和历史保持不变')
 }
 
 function isUnderPath(root, candidate) {
