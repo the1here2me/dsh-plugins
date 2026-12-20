@@ -1,0 +1,57 @@
+# Changelog
+
+## [1.2.0] - 2026-12-20
+
+### Added
+
+- In-memory session tabs above the conversation: click to switch the active session; each tab has a fixed width, elided title, visible mode badge, and its own overflow region with wheel-to-horizontal scrolling.
+- Closing a tab with `×` only minimizes it; the session keeps running in the background and can be restored by clicking it in the workspace tree. Minimized tabs are not duplicated in the overflow list.
+- The overflow chevron only appears when tabs are actually clipped. Its dropdown lists only hidden tabs with active highlighting, and clicking an entry switches to and scrolls it into view.
+- Right-click a visible tab or an overflow entry to move it to the beginning, one position left, one position right, or the end of the non-minimized tab order.
+- Closing the session context menu now waits for the menu to dismiss before opening the native delete confirmation, so the confirmation is visibly shown.
+
+### Changed
+
+- Removed the all-sessions running counter from the top tab strip; sidebar workspace/folder/directory counts retain their running-total display.
+- Session-mode labels are localized for creation, standard, PTC, chat, and minimal presets; unknown modes show a short uppercase fallback.
+
+## [1.1.0] - 2026-12-20
+
+### Changed
+
+- Session lists and counts now exclude `subagent` and `side` child conversations, so the root count matches independent conversations.
+- Root workspace always shows its total; collapsed folders show subtree counts, while expanded folders hide their own count and let collapsed children carry their numbers. Files show no count.
+- Sidebar restyled to match native DSH rows, typography, accent icons, plain text counts, subtle status text, and no large empty-state button.
+- Right-clicking a session/folder keeps the hover list visible and pinned beside the context menu instead of dismissing it.
+- Workspace roots and previously visited folders are cached, so expanding/reopening renders immediately without a loading placeholder while still refreshing in the background.
+- New workspace flow asks for a custom name first, then opens the folder picker to bind its first working directory. Cancelling keeps a valid top-level workspace with zero directories.
+- Workspaces are now true two-level containers: one top-level named workspace can bind multiple working directories as second-level nodes; each directory expands into its real filesystem tree. Existing single-directory DSH workspaces migrate automatically to one workspace + one directory without touching files or sessions.
+- Added an explicit refresh icon beside `+` that immediately clears/rebuilds the directory cache; binding, unbinding, folder creation/deletion update or prune cache entries, and polling detects external file/folder additions and removals.
+- Clicking a file opens it in DSH's native right-sidebar document preview through `sidebarRight` and a session-scoped file resource address.
+- Restored native session archiving: context menu archives/unarchives sessions, an archived-count toggle shows/hides archived rows, and archived state is read from DSH's native archive set.
+- Archived sessions are excluded from workspace/folder lists and counts; the bottom archived toggle now renders a real archived-session list rather than merely changing hover lists.
+- Zero session counts are hidden. Bound working-directory roots keep showing their own active total even while expanded; nested folders show nonzero counts only while collapsed.
+- Hover counts now also listen to pointer enter/leave for reliable hover behavior.
+- Fixed Chinese/custom-name typing in new-workspace and rename dialogs: text is selected once on open instead of on every keystroke, so characters no longer overwrite each other.
+- Manual refresh is silent: the refresh icon becomes a check mark for two seconds and is disabled/no-op during that state, then automatically returns to the refresh icon. Removed the success toast entirely.
+- Workspace list now measures its available height inside the host sidebar and uses an isolated two-axis scroll container. Native navigation and the workspace header stay fixed; deep/long names are no longer ellipsized and can be revealed with horizontal scrolling.
+- Successful session deletion is now silent as well: the confirmation dialog remains, but the extra completion toast was removed; failures still show their error.
+- Workspace dialog inputs now use a thin pale-blue focus border in light theme and a thin pale-white border in dark theme instead of the thick dark outline.
+- Session context menus now include **Copy session ID**, which writes the full session id to the system clipboard for easy reference; available for both active and archived sessions.
+
+## [1.0.0] - 2026-12-20
+
+### Added
+
+- New `dsh-workspace-tree` bundle that replaces only the sidebar workspace browser with folder-bound project trees.
+- Add workspaces by picking a directory; rename or remove registrations without deleting files or session history.
+- Live, lazily-expanded filesystem tree including hidden entries and large folders; polls once per second.
+- Per-folder session counts including descendants, with hover/click session list, session jump, and right-click new/delete session.
+- Folder context actions: new session (exact folder `cwd`), new child folder, delete empty folder, open in the host file explorer.
+- Direct session creation at a nested folder uses an internal exact-cwd DSH workspace registration hidden from the project list, so the built-in conversation view opens a usable input.
+- Confirmed permanent deletion of idle sessions (running sessions refused), with in-memory tombstone until Host restart.
+- Offline regression tests covering filesystem boundaries, folder operations, hidden workspace state, session summaries, deletion guards, and route registration.
+
+### Install
+
+- GitHub: `github:the1here2me/dsh-plugins#path:/plugins/dsh-workspace-tree`

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Global rules and hooks",
+    "description": "Toggle the global AGENTS.md, browse and edit the global rule library and its detailed rules, and inject 全局规则.md before every user message (like Claude Code's UserPromptSubmit)."
+  }
+}

@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  configuredRelayProviders,
+  endpointKey,
+  normalizeRelayStream,
+  normalizeRelayUsage,
+} from '../usage.js'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
+const pkg = JSON.parse(read('package.json'))
+const patch = read('cordis.patch.yml')
+const host = read('index.js')
+const client = read('client.js')
+const usage = read('usage.js')
+
+// Public package identity and files: generic name, no shipped endpoint literals.
+assert.equal(pkg.name, 'dsh-relay-proxy')
+assert.equal(pkg.version, '1.0.0')
+assert.equal(pkg.license, 'MIT')
+assert.equal(pkg.repository.directory, 'plugins/dsh-relay-proxy')
+assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
+assert.equal(pkg.dsh.client.platform, 'web')
+assert.equal(pkg.exports['.'], './index.js')
+assert.equal(pkg.exports['./client'], './client.js')
+assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '^3.18.1')
+for (const file of [...pkg.files, 'test/offline.test.mjs']) {
+  const pattern = pkg.files.includes(file) && file.includes('*') ? null : file
+  if (pattern !== null) assert.ok(fs.existsSync(path.join(root, pattern)), `missing file ${file}`)
+}
+for (const locale of ['zh', 'en']) {
+  const meta = JSON.parse(read(`locale/${locale}.json`)).meta
+  assert.ok(typeof meta.title === 'string' && meta.title.length > 0)
+  assert.ok(typeof meta.description === 'string' && meta.description.length > 0)
+}
+assert.equal(JSON.parse(read('locale/zh.json')).meta.title, '中转代理')
+
+// No public plugin text may contain a protocol address, real endpoint, or credential.
+const OLD_BRAND = ['tok', 'en0'].join('')
+for (const file of pkg.files) {
+  if (file.includes('*')) continue
+  const text = read(file)
+  assert.doesNotMatch(text, /https?:\/\//i, `${file} contains a literal protocol address`)
+  assert.ok(!text.toLowerCase().includes(OLD_BRAND), `${file} retains the old service-specific name`)
+}
+const testText = read('test/offline.test.mjs')
+assert.doesNotMatch(testText, /https?:\/\//i, 'test source contains a literal protocol address')
+assert.ok(!testText.toLowerCase().includes(OLD_BRAND), 'test source retains the old service-specific name')
+assert.match(pkg.repository.url, /^git\+ssh:/)
+
+// Two independently user-entered settings; no hard-coded routes or thresholds.
+assert.match(host, /import z from '@deepseek-ai\/schemastery'/)
+assert.match(host, /export const Config = z\.object\(\{\s*websiteUrl: editable\(z\.string\(\)\.default\(''\)\.description/)
+assert.match(host, /apiUrl: editable\(z\.string\(\)\.default\(''\)\.description/)
+assert.match(host, /const editable = schema => schema\.extra\('volatile', true\)/)
+assert.match(host, /configuredRelayProviders\(ctx\.get\('settings'\), current\(\)\.apiUrl\)/)
+assert.doesNotMatch(host, /https?:\/\/|sha256|deepseek-flash|compaction-basic|fetch\(/i)
+assert.ok(!host.toLowerCase().includes(OLD_BRAND))
+assert.match(patch, /- insert:\n\s+- id: relay-proxy\n\s+name: 'dsh-relay-proxy'\n\s+config: \{\}/)
+assert.doesNotMatch(patch, /compaction-basic|modelPolicies|thresholdRatio|provider:/)
+
+// Client uses only the React module-table entry, alias colors, two inputs and localized UI.
+assert.match(client, /window\.__ModuleLoader__\.load\(\{\s*id: 'dsh-relay-proxy'/)
+assert.match(client, /const React = require\('react'\)/)
+assert.match(client, /ctx\.slots\.inject\('settings\.section'/)
+assert.match(client, /ctx\.locale\.register\(NS, dictionaries\)/)
+assert.match(client, /nav: '中转代理'/)
+assert.match(client, /websiteLabel: '官网地址'/)
+assert.match(client, /apiLabel: 'API 地址'/)
+assert.match(client, /JSON\.stringify\(\{ websiteUrl: website\.trim\(\), apiUrl: api\.trim\(\) \}\)/)
+assert.match(client, /role: 'alert'/)
+assert.match(client, /role: 'status'/)
+assert.doesNotMatch(client, /^\s*import\s/m)
+assert.doesNotMatch(client, /require\('@deepseek-ai|require\("@deepseek-ai/)
+assert.doesNotMatch(client, /https?:\/\/|sha256/i)
+assert.doesNotMatch(client, /#(?:[0-9a-fA-F]{3,8})\b|rgb\(|rgba\(|hsl\(/)
+assert.match(usage, /url\.username\.length > 0 \|\| url\.password\.length > 0/)
+
+// User-entered address matching: scheme + exact normalized hostname + effective port.
+const HTTPS = 'https:' + '//'
+const HTTP = 'http:' + '//'
+const apiAddress = HTTPS + 'api.example.test'
+assert.equal(endpointKey(apiAddress), HTTPS + 'api.example.test:443')
+assert.equal(endpointKey(HTTPS + 'api.example.test/v1/chat'), HTTPS + 'api.example.test:443')
+assert.equal(endpointKey(HTTPS + 'api.example.test:8443'), HTTPS + 'api.example.test:8443')
+assert.equal(endpointKey(HTTP + 'api.example.test'), HTTP + 'api.example.test:80')
+assert.equal(endpointKey(''), null)
+assert.equal(endpointKey('not a URL'), null)
+assert.equal(endpointKey('ftp:' + '//api.example.test'), null)
+assert.equal(endpointKey([HTTPS, 'user', ':', 'dummy', '@api.example.test'].join('')), null, 'embedded credentials are rejected')
+assert.notEqual(endpointKey(HTTPS + 'www.example.test'), endpointKey(apiAddress), 'official www host is not silently aliased to API host')
+assert.notEqual(endpointKey(HTTPS + 'api.example.test:8443'), endpointKey(apiAddress), 'effective port must match')
+assert.notEqual(endpointKey(HTTP + 'api.example.test'), endpointKey(apiAddress), 'scheme must match')
+
+const websiteAddress = HTTPS + 'www.example.test'
+const settings = {
+  describe: () => [
+    { ns: 'other', value: { unrelated: true } },
+    {
+      ns: 'llm-pi-ai',
+      value: {
+        providers: {
+          'configured-on-api': { baseURL: HTTPS + 'api.example.test/v1', apiKeyEnv: 'FAKE_TEST_ONLY' },
+          'another-alias-on-api': { baseURL: HTTPS + 'api.example.test/relay' },
+          'configured-on-official-www': { baseURL: HTTPS + 'www.example.test' },
+          'same-host-other-port': { baseURL: HTTPS + 'api.example.test:8443/v1' },
+          'same-host-other-scheme': { baseURL: HTTP + 'api.example.test/v1' },
+          malformed: { baseURL: 'not a URL' },
+        },
+      },
+    },
+  ],
+}
+const recognized = configuredRelayProviders(settings, apiAddress)
+assert.deepEqual([...recognized], ['configured-on-api', 'another-alias-on-api'])
+assert.ok(!recognized.has('configured-on-official-www'), 'official address never selects a provider')
+assert.ok(!recognized.has('same-host-other-port'))
+assert.ok(!recognized.has('same-host-other-scheme'))
+assert.equal(configuredRelayProviders(settings, websiteAddress).has('configured-on-official-www'), true, 'matching is literal to whatever the user put in API address')
+assert.equal(configuredRelayProviders(settings, '').size, 0, 'empty API address disables middleware')
+assert.equal(configuredRelayProviders(settings, '   ').size, 0)
+assert.equal(configuredRelayProviders(settings, 'not a URL').size, 0)
+assert.equal(configuredRelayProviders(undefined, apiAddress).size, 0)
+assert.equal(configuredRelayProviders(null, apiAddress).size, 0)
+assert.equal(configuredRelayProviders({}, apiAddress).size, 0)
+assert.equal(configuredRelayProviders({ describe: () => { throw new Error('unavailable') } }, apiAddress).size, 0)
+assert.equal(configuredRelayProviders({ describe: () => null }, apiAddress).size, 0)
+
+// Usage normalization and derived cache-hit statistics.
+const cold = { inputTokens: 406_000, outputTokens: 700, totalTokens: 406_700 }
+assert.equal(normalizeRelayUsage(cold), cold, 'zero-cache usage passes through unchanged')
+
+const warm = { inputTokens: 406_733, outputTokens: 303, cacheReadTokens: 405_674, totalTokens: 812_710 }
+const fixedWarm = normalizeRelayUsage(warm)
+assert.deepEqual(fixedWarm, { inputTokens: 1_059, outputTokens: 303, cacheReadTokens: 405_674, totalTokens: 407_036 })
+assert.equal(fixedWarm.inputTokens + fixedWarm.cacheReadTokens + fixedWarm.outputTokens, fixedWarm.totalTokens, 'DSH disjoint buckets sum to corrected total')
+assert.equal(warm.inputTokens, 406_733, 'input usage object is not mutated')
+
+const partialWarm = { inputTokens: 405_775, outputTokens: 807, cacheReadTokens: 21_250, totalTokens: 427_832 }
+const fixedPartial = normalizeRelayUsage(partialWarm)
+assert.deepEqual(fixedPartial, { inputTokens: 384_525, outputTokens: 807, cacheReadTokens: 21_250, totalTokens: 406_582 })
+function promptTokens(value) {
+  return value.inputTokens + (value.cacheReadTokens ?? 0) + (value.cacheWriteTokens ?? 0)
+}
+function cacheHitPercent(value) {
+  return (value.cacheReadTokens ?? 0) / promptTokens(value) * 100
+}
+assert.equal(fixedWarm.totalTokens - fixedWarm.outputTokens, promptTokens(fixedWarm))
+assert.equal(fixedPartial.totalTokens - fixedPartial.outputTokens, promptTokens(fixedPartial))
+assert.ok(cacheHitPercent(warm) < 50)
+assert.ok(cacheHitPercent(fixedWarm) > 99.7)
+assert.ok(cacheHitPercent(fixedPartial) > 5.2 && cacheHitPercent(fixedPartial) < 5.3)
+
+const mixed = { inputTokens: 500_000, outputTokens: 100, cacheReadTokens: 400_000, cacheWriteTokens: 50_000, totalTokens: 950_100 }
+const fixedMixed = normalizeRelayUsage(mixed)
+assert.deepEqual(fixedMixed, { inputTokens: 50_000, outputTokens: 100, cacheReadTokens: 400_000, cacheWriteTokens: 50_000, totalTokens: 500_100 })
+assert.equal(cacheHitPercent(fixedMixed), 80, 'cache-read hit rate excludes uncached and cache-write input')
+assert.equal(mixed.inputTokens, 500_000)
+
+const alreadyDisjoint = { inputTokens: 1_000, outputTokens: 100, cacheReadTokens: 20_000, totalTokens: 21_100 }
+assert.equal(normalizeRelayUsage(alreadyDisjoint), alreadyDisjoint, 'disjoint provider usage is not subtracted twice')
+assert.equal(normalizeRelayUsage(null), null)
+
+// Streaming middleware preserves order/content and rewrites only usage chunks.
+const original = [
+  { type: 'reasoning-delta', index: 0, text: 'thinking' },
+  { type: 'text-delta', index: 1, text: 'answer' },
+  { type: 'usage', usage: warm },
+  { type: 'finish', reason: { kind: 'stop' } },
+]
+async function* source() { for (const chunk of original) yield chunk }
+const received = []
+for await (const chunk of normalizeRelayStream(source())) received.push(chunk)
+assert.equal(received.length, original.length)
+assert.equal(received[0], original[0])
+assert.equal(received[1], original[1])
+assert.deepEqual(received[2].usage, fixedWarm)
+assert.equal(received[3], original[3])
+assert.equal(original[2].usage, warm, 'chunk usage is not mutated')
+
+console.log('Relay Proxy offline tests passed')

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Workspace file tree",
+    "description": "Binds DSH workspaces to folders with a live file tree in the sidebar: create sessions per folder, see session counts with hover lists and jump links, and manage folders and sessions from context menus."
+  }
+}

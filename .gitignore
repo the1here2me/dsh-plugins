@@ -1,0 +1,32 @@
+node_modules/
+*.tgz
+*.log
+.DS_Store
+Thumbs.db
+# Private/agent instruction files must never be published.
+AGENTS.md
+CLAUDE.md
+AGENTS.local.md
+CLAUDE.local.md
+**/AGENTS.md
+**/CLAUDE.md
+.agents/
+.claude/
+.dsh-plugin-rules/
+# Secrets and machine-specific private data must never be published.
+.env
+.env.*
+!.env.example
+.credentials
+.credentials.*
+credentials.json
+settings.local.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.db
+attachments/
+sessions/
+storages/

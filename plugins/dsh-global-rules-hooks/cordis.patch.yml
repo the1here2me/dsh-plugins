@@ -1,0 +1,6 @@
+- insert:
+    - id: global-rules-hooks
+      name: 'dsh-global-rules-hooks'
+      config:
+        agentsEnabled: true
+        rulesEnabled: true

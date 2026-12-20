@@ -1,0 +1,57 @@
+{
+  "name": "dsh-global-rules-hooks",
+  "version": "1.2.0",
+  "description": "Manage global AGENTS.md and a Markdown rule library from DSH settings, with one independently selected MD rule file per real DSH hook.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/the1here2me/dsh-plugins.git",
+    "directory": "plugins/dsh-global-rules-hooks"
+  },
+  "homepage": "https://github.com/the1here2me/dsh-plugins/tree/main/plugins/dsh-global-rules-hooks",
+  "bugs": {
+    "url": "https://github.com/the1here2me/dsh-plugins/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "dsh",
+    "hooks",
+    "global-rules",
+    "agents-md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

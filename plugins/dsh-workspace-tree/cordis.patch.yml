@@ -1,0 +1,4 @@
+- insert:
+    - id: workspace-tree
+      name: 'dsh-workspace-tree'
+      config: {}

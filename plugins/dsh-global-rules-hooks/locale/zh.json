@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "全局规则与 Hooks",
+    "description": "在设置页开关全局 AGENTS.md，查看和编辑全局规则与详细规则，并在每条用户消息前注入 全局规则.md（类似 Claude Code 的 UserPromptSubmit）。"
+  }
+}

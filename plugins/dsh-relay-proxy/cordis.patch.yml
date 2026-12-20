@@ -1,0 +1,6 @@
+# Relay Proxy Host entry. Both addresses are supplied only through the local
+# Settings page; this bundle contains no endpoint and overrides no compaction policy.
+- insert:
+    - id: relay-proxy
+      name: 'dsh-relay-proxy'
+      config: {}

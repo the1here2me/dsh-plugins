@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Relay proxy",
+    "description": "Enter the official website and API addresses in Settings. Normalizes returned usage only for the configured relay API so cached reads are not double-counted into repeated compaction."
+  }
+}
