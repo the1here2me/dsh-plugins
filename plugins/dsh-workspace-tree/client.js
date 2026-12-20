@@ -1746,6 +1746,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
+        const nativeStart = Object.getPrototypeOf(ctx.uiWorkspace)?.startSession
+        if (typeof nativeStart === 'function' && String(ctx.uiWorkspace.startSession).includes('startSessionProxy')) ctx.uiWorkspace.startSession = nativeStart
         const host = {
           t,
           openMenu: (target, point) => ctx.contextMenus.open(target, point),

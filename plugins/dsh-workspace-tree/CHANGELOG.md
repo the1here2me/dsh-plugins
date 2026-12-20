@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.18] - 2026-12-20
+
+### Fixed
+
+- Clean up a stale `startSessionProxy` left on the live service by an earlier hot-reloaded version: when the plugin applies and detects that marker on `ctx.uiWorkspace.startSession`, it assigns the original method from the service prototype.
+
 ## [1.3.17] - 2026-12-20
 
 ### Fixed
