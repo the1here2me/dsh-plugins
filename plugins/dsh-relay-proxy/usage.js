@@ -45,6 +45,29 @@ export function configuredRelayProviders(settings, apiUrl) {
   return result
 }
 
+/** Resolve the configured context window for an exact matched provider/model route. */
+export function relayContextWindow(settings, apiUrl, providerId, modelId) {
+  const wanted = endpointKey(apiUrl)
+  if (wanted === null || settings === undefined || settings === null || typeof settings.describe !== 'function') return undefined
+  let descriptors
+  try {
+    descriptors = settings.describe()
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(descriptors)) return undefined
+  for (const descriptor of descriptors) {
+    const providers = descriptor?.value?.providers
+    if (providers === null || typeof providers !== 'object') continue
+    const profile = providers[providerId]
+    if (profile === undefined || endpointKey(profile?.baseURL) !== wanted) continue
+    const models = Array.isArray(profile?.models) ? profile.models : []
+    const model = models.find(entry => entry?.id === modelId)
+    return Number.isFinite(model?.contextWindow) && model.contextWindow > 0 ? model.contextWindow : undefined
+  }
+  return undefined
+}
+
 /**
  * Convert an inclusive prompt count into DSH's disjoint token buckets.
  * Zero-cache and already-disjoint usage pass through unchanged; input is not mutated.
@@ -66,14 +89,42 @@ export function normalizeRelayUsage(usage) {
   return { ...usage, inputTokens, totalTokens }
 }
 
-/** Async stream wrapper preserving every non-usage chunk and backpressure. */
-export async function* normalizeRelayStream(source) {
+/**
+ * Async stream wrapper preserving every non-usage chunk and backpressure.
+ *
+ * pi-ai checks silent overflow before this middleware sees its terminal
+ * chunks. For a normal `stop` response it compares its raw inclusive
+ * input + cacheRead with the configured context window, which can also double
+ * count the same prompt. If the normalized prompt fits the window and the
+ * response produced output, restore the synthetic overflow finish to `stop`.
+ */
+export async function* normalizeRelayStream(source, route = {}) {
+  let lastRawUsage
+  let lastNormalizedUsage
   for await (const chunk of source) {
     if (chunk !== null && typeof chunk === 'object' && chunk.type === 'usage' && chunk.usage !== null && chunk.usage !== undefined) {
+      lastRawUsage = chunk.usage
       const usage = normalizeRelayUsage(chunk.usage)
+      lastNormalizedUsage = usage
       yield usage === chunk.usage ? chunk : { ...chunk, usage }
-    } else {
-      yield chunk
+      continue
     }
+    const failure = chunk?.type === 'finish' ? chunk.reason?.failure : undefined
+    const syntheticPiOverflow = chunk?.type === 'finish'
+      && chunk.reason?.kind === 'error'
+      && failure?.code === 'CONTEXT_WINDOW_EXCEEDED'
+      && typeof route.model === 'string'
+      && failure?.message === `pi-ai detected context overflow for model "${route.model}"`
+    if (syntheticPiOverflow
+      && Number.isFinite(route.contextWindow) && route.contextWindow > 0
+      && lastRawUsage !== undefined && lastNormalizedUsage !== undefined && lastNormalizedUsage !== lastRawUsage) {
+      const rawPrompt = lastRawUsage.inputTokens + (lastRawUsage.cacheReadTokens ?? 0)
+      const normalizedPrompt = lastNormalizedUsage.inputTokens + (lastNormalizedUsage.cacheReadTokens ?? 0) + (lastNormalizedUsage.cacheWriteTokens ?? 0)
+      if (rawPrompt > route.contextWindow && normalizedPrompt <= route.contextWindow && (lastNormalizedUsage.outputTokens ?? 0) > 0) {
+        yield { ...chunk, reason: { kind: 'stop' } }
+        continue
+      }
+    }
+    yield chunk
   }
 }

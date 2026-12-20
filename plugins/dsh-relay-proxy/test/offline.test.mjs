@@ -7,6 +7,7 @@ import {
   endpointKey,
   normalizeRelayStream,
   normalizeRelayUsage,
+  relayContextWindow,
 } from '../usage.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -19,7 +20,7 @@ const usage = read('usage.js')
 
 // Public package identity and files: generic name, no shipped endpoint literals.
 assert.equal(pkg.name, 'dsh-relay-proxy')
-assert.equal(pkg.version, '1.0.0')
+assert.equal(pkg.version, '1.0.1')
 assert.equal(pkg.license, 'MIT')
 assert.equal(pkg.repository.directory, 'plugins/dsh-relay-proxy')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
@@ -56,7 +57,8 @@ assert.match(host, /import z from '@deepseek-ai\/schemastery'/)
 assert.match(host, /export const Config = z\.object\(\{\s*websiteUrl: editable\(z\.string\(\)\.default\(''\)\.description/)
 assert.match(host, /apiUrl: editable\(z\.string\(\)\.default\(''\)\.description/)
 assert.match(host, /const editable = schema => schema\.extra\('volatile', true\)/)
-assert.match(host, /configuredRelayProviders\(ctx\.get\('settings'\), current\(\)\.apiUrl\)/)
+assert.match(host, /configuredRelayProviders\(settings, apiUrl\)/)
+assert.match(host, /relayContextWindow\(settings, apiUrl, options\.provider, options\.model\)/)
 assert.doesNotMatch(host, /https?:\/\/|sha256|deepseek-flash|compaction-basic|fetch\(/i)
 assert.ok(!host.toLowerCase().includes(OLD_BRAND))
 assert.match(patch, /- insert:\n\s+- id: relay-proxy\n\s+name: 'dsh-relay-proxy'\n\s+config: \{\}/)
@@ -103,7 +105,10 @@ const settings = {
       ns: 'llm-pi-ai',
       value: {
         providers: {
-          'configured-on-api': { baseURL: HTTPS + 'api.example.test/v1', apiKeyEnv: 'FAKE_TEST_ONLY' },
+          'configured-on-api': {
+            baseURL: HTTPS + 'api.example.test/v1', apiKeyEnv: 'FAKE_TEST_ONLY',
+            models: [{ id: 'relay-model', contextWindow: 900_000 }],
+          },
           'another-alias-on-api': { baseURL: HTTPS + 'api.example.test/relay' },
           'configured-on-official-www': { baseURL: HTTPS + 'www.example.test' },
           'same-host-other-port': { baseURL: HTTPS + 'api.example.test:8443/v1' },
@@ -128,6 +133,11 @@ assert.equal(configuredRelayProviders(null, apiAddress).size, 0)
 assert.equal(configuredRelayProviders({}, apiAddress).size, 0)
 assert.equal(configuredRelayProviders({ describe: () => { throw new Error('unavailable') } }, apiAddress).size, 0)
 assert.equal(configuredRelayProviders({ describe: () => null }, apiAddress).size, 0)
+assert.equal(relayContextWindow(settings, apiAddress, 'configured-on-api', 'relay-model'), 900_000)
+assert.equal(relayContextWindow(settings, apiAddress, 'configured-on-api', 'unknown-model'), undefined)
+assert.equal(relayContextWindow(settings, apiAddress, 'configured-on-official-www', 'relay-model'), undefined)
+assert.equal(relayContextWindow(settings, '', 'configured-on-api', 'relay-model'), undefined)
+assert.equal(relayContextWindow(undefined, apiAddress, 'configured-on-api', 'relay-model'), undefined)
 
 // Usage normalization and derived cache-hit statistics.
 const cold = { inputTokens: 406_000, outputTokens: 700, totalTokens: 406_700 }
@@ -180,5 +190,39 @@ assert.equal(received[1], original[1])
 assert.deepEqual(received[2].usage, fixedWarm)
 assert.equal(received[3], original[3])
 assert.equal(original[2].usage, warm, 'chunk usage is not mutated')
+
+// pi-ai's silent-overflow check runs before middleware and sees raw inclusive input + cacheRead.
+async function collect(iterable) { const chunks = []; for await (const chunk of iterable) chunks.push(chunk); return chunks }
+const rawHigh = { inputTokens: 717_385, outputTokens: 1_868, cacheReadTokens: 716_970, totalTokens: 1_436_223 }
+assert.equal(normalizeRelayUsage(rawHigh).inputTokens + normalizeRelayUsage(rawHigh).cacheReadTokens, 717_385, 'normalized prompt fits configured window')
+assert.ok(rawHigh.inputTokens + rawHigh.cacheReadTokens > 900_000, 'raw inclusive prompt crosses window in pi-ai check')
+const syntheticName = 'relay-model'
+async function* falseOverflowSource() {
+  yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'actual reasoning' } }
+  yield { type: 'block-end', index: 1, block: { type: 'text', text: 'actual final answer' } }
+  yield { type: 'usage', usage: rawHigh }
+  yield { type: 'finish', reason: { kind: 'error', failure: { code: 'CONTEXT_WINDOW_EXCEEDED', message: `pi-ai detected context overflow for model "${syntheticName}"` } } }
+}
+const repaired = await collect(normalizeRelayStream(falseOverflowSource(), { model: syntheticName, contextWindow: 900_000 }))
+assert.equal(repaired.at(-1).reason.kind, 'stop', 'false synthetic overflow after normal final output is restored to stop')
+assert.equal(repaired[0].block.text, 'actual reasoning')
+assert.equal(repaired[1].block.text, 'actual final answer')
+assert.equal(repaired[2].usage.inputTokens, 415)
+assert.equal(repaired[2].usage.totalTokens, 719_253)
+
+async function* realOverflowSource() {
+  const raw = { inputTokens: 950_000, outputTokens: 100, cacheReadTokens: 10_000, totalTokens: 960_100 }
+  yield { type: 'usage', usage: raw }
+  yield { type: 'finish', reason: { kind: 'error', failure: { code: 'CONTEXT_WINDOW_EXCEEDED', message: `pi-ai detected context overflow for model "${syntheticName}"` } } }
+}
+assert.equal((await collect(normalizeRelayStream(realOverflowSource(), { model: syntheticName, contextWindow: 900_000 }))).at(-1).reason.kind, 'error', 'real overflow remains an error')
+assert.equal((await collect(normalizeRelayStream(falseOverflowSource(), { model: syntheticName }))).at(-1).reason.kind, 'error', 'missing contextWindow fails closed')
+assert.equal((await collect(normalizeRelayStream(falseOverflowSource(), { model: 'another-model', contextWindow: 900_000 }))).at(-1).reason.kind, 'error', 'provider error with another model message is not rewritten')
+
+async function* realProviderErrorSource() {
+  yield { type: 'usage', usage: rawHigh }
+  yield { type: 'finish', reason: { kind: 'error', failure: { code: 'CONTEXT_WINDOW_EXCEEDED', message: 'provider says prompt is too long' } } }
+}
+assert.equal((await collect(normalizeRelayStream(realProviderErrorSource(), { model: syntheticName, contextWindow: 900_000 }))).at(-1).reason.kind, 'error', 'provider-reported overflow is not rewritten')
 
 console.log('Relay Proxy offline tests passed')

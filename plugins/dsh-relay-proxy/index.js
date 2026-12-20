@@ -8,7 +8,7 @@
  */
 
 import z from '@deepseek-ai/schemastery'
-import { configuredRelayProviders, endpointKey, normalizeRelayStream } from './usage.js'
+import { configuredRelayProviders, endpointKey, normalizeRelayStream, relayContextWindow } from './usage.js'
 
 export const name = 'relay-proxy'
 export const inject = ['webServer']
@@ -75,9 +75,14 @@ export function apply(ctx, config) {
   const providerCount = url => configuredRelayProviders(ctx.get('settings'), url).size
 
   ctx.effect(() => ctx.on('llm/stream', (options, next) => {
-    const providers = configuredRelayProviders(ctx.get('settings'), current().apiUrl)
+    const apiUrl = current().apiUrl
+    const settings = ctx.get('settings')
+    const providers = configuredRelayProviders(settings, apiUrl)
     if (!providers.has(options?.provider)) return next()
-    return normalizeRelayStream(next())
+    return normalizeRelayStream(next(), {
+      model: options.model,
+      contextWindow: relayContextWindow(settings, apiUrl, options.provider, options.model),
+    })
   }))
 
   ctx.effect(() => ctx.webServer.register({

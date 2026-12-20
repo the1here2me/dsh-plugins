@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1] - 2026-12-20
+
+### Fixed
+
+- Repair a second-order false overflow from pi-ai's pre-middleware silent-overflow check. For normal `stop` responses pi-ai compares its raw inclusive `input + cacheRead` against the configured context window before Relay Proxy can normalize the terminal usage chunk.
+- The stream wrapper now tracks the raw and normalized terminal usage, resolves the matched provider/model's configured context window from live DSH settings, and restores the synthetic `pi-ai detected context overflow` finish to `stop` only when the raw doubled prompt exceeded the window, the normalized prompt fits, and actual output was produced.
+- Real provider-reported overflow, real post-normalization overflow, missing context-window metadata, and other errors remain unchanged.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

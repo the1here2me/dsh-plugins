@@ -32,6 +32,7 @@ DeepSeek Harness 的通用中转代理 usage 归一化插件。**官网地址和
 - 部分 Anthropic 兼容中转在提示词输入的缓存命中场景下，会把已缓存读取/写入包含在 `inputTokens` 中，同时又单独返回 `cacheReadTokens` / `cacheWriteTokens`；DSH 要求这三个桶互不重叠。
 - 插件在流结束的 `usage` 块中扣除 `inputTokens` 已包含的缓存读取/写入，保留缓存桶本身，并同步修正 `totalTokens`。
 - 修正后未缓存输入、缓存读取、总输入、总 token 与缓存命中率恢复一致，避免上下文压力虚高造成反复自动压缩。
+- 同时修复 pi-ai 的误判超窗：pi-ai 在插件处理前会拿原始 `input + cacheRead` 检查静默溢出，导致正常结束的最终回答被误标 `context overflow`。插件仅在原始值越过配置窗口、归一化后的真实提示词未越窗且确实有输出时，把该合成错误恢复为正常 `stop`；真实溢出和 provider 返回的超窗错误不改。
 - 不改模型正文、思考内容、工具调用、消息或历史；不修改 DSH 压缩阈值、重试策略或其他 provider 配置；对无缓存或本就互不重叠的 usage 直接透传。
 
 ## 安装、升级与装卸
