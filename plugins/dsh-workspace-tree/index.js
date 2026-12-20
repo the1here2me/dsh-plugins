@@ -447,6 +447,16 @@ async function openFolder(ctx, target) {
   child.unref()
 }
 
+/** Open only the containing directory of an existing file; never launch or reveal the file itself. */
+async function openFileContainingFolder(ctx, target) {
+  const fileAbs = path.resolve(target)
+  requireProjectForPath(ctx, fileAbs)
+  let stat
+  try { stat = fs.statSync(fileAbs) } catch { throw new Error('要打开的文件不存在') }
+  if (!stat.isFile()) throw new Error('要打开的路径不存在或不是文件')
+  await openFolder(ctx, path.dirname(fileAbs))
+}
+
 async function createSessionAt(ctx, cwd) {
   const cwdAbs = path.resolve(cwd)
   requireProjectForPath(ctx, cwdAbs)
@@ -858,6 +868,12 @@ export function apply(ctx) {
       if (method === 'POST' && sub === '/folder/open') {
         const body = await readJsonBody(req)
         await openFolder(ctx, body.path)
+        sendJson(res, 200, { ok: true })
+        return
+      }
+      if (method === 'POST' && sub === '/file/open-folder') {
+        const body = await readJsonBody(req)
+        await openFileContainingFolder(ctx, body.path)
         sendJson(res, 200, { ok: true })
         return
       }

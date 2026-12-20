@@ -30,6 +30,7 @@ window.__ModuleLoader__.load({
       refreshDirs: '刷新目录', refreshDone: '已同步目录', noticeBindCancelled: '未选择目录，已取消添加', showArchived: '显示已归档', hideArchived: '隐藏已归档', archivedTag: '已归档', archiveSession: '归档会话', unarchiveSession: '取消归档',
       noticeArchived: '会话已归档', noticeUnarchived: '会话已取消归档', copySessionId: '复制会话 ID', copySessionIdFailed: '复制会话 ID 失败',
       copyDirectoryPath: '复制完整路径', copiedDirectoryPath: '已复制目录完整路径', copyDirectoryPathFailed: '复制目录路径失败',
+      copyFilePath: '复制文件完整路径', copiedFilePath: '已复制文件完整路径', copyFilePathFailed: '复制文件路径失败', openContainingFolder: '打开所在文件夹',
       confirmDeleteSession: '确定彻底删除这个会话吗？会话记录将被永久移除，不可恢复。运行中或仍在打开的会话无法删除。',
       confirmRemoveWorkspace: '确定移除这个工作区吗？只删除这个工作区及其目录关联，不删除目录文件或会话历史。',
       confirmUnbindDirectory: '确定解除这个目录与工作区的绑定吗？不会删除目录文件或会话历史。',
@@ -71,6 +72,7 @@ window.__ModuleLoader__.load({
       refreshDirs: 'Refresh directories', refreshDone: 'Directories refreshed', noticeBindCancelled: 'No folder chosen; nothing added', showArchived: 'Show archived', hideArchived: 'Hide archived', archivedTag: 'Archived', archiveSession: 'Archive session', unarchiveSession: 'Unarchive session',
       noticeArchived: 'Session archived', noticeUnarchived: 'Session unarchived', copySessionId: 'Copy session ID', copySessionIdFailed: 'Failed to copy session ID',
       copyDirectoryPath: 'Copy full path', copiedDirectoryPath: 'Full directory path copied', copyDirectoryPathFailed: 'Failed to copy directory path',
+      copyFilePath: 'Copy full file path', copiedFilePath: 'Full file path copied', copyFilePathFailed: 'Failed to copy file path', openContainingFolder: 'Open containing folder',
       confirmDeleteSession: 'Permanently delete this session? Its records will be removed and cannot be recovered. Running or still-open sessions cannot be deleted.',
       confirmRemoveWorkspace: 'Remove this workspace and its directory links? Bound files and session history are kept.',
       confirmUnbindDirectory: 'Unbind this directory from the workspace? Its files and session history are kept.',
@@ -289,6 +291,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       createFolder: (parent, name) => request('/folder/create', { method: 'POST', body: JSON.stringify({ parent, name }) }),
       deleteFolder: path => request('/folder/delete', { method: 'POST', body: JSON.stringify({ path }) }),
       openFolder: path => request('/folder/open', { method: 'POST', body: JSON.stringify({ path }) }),
+      openFileFolder: path => request('/file/open-folder', { method: 'POST', body: JSON.stringify({ path }) }),
       createSession: cwd => request('/session/create', { method: 'POST', body: JSON.stringify({ cwd }) }),
       deleteSession: sessionId => request('/session/delete', { method: 'POST', body: JSON.stringify({ sessionId }) }),
     }
@@ -1030,6 +1033,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           if (action === 'remove-workspace') { void removeWorkspace({ id: p.id, title: p.title, directories: p.directories ?? [] }); return }
           if (action === 'copy-session-id') { void copySessionId(p.id); return }
           if (action === 'copy-directory-path') { void copyDirectoryPath(p.path); return }
+          if (action === 'copy-file-path') { void copyFilePath(p.path); return }
+          if (action === 'open-file-folder') { void openFileFolder(p.path); return }
           if (action === 'change-session-directory') {
             const listed = (state.sessions ?? []).find(session => session.id === p.id)
             if (listed !== undefined) startSessionRelocation(listed)
@@ -1387,6 +1392,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }
       }
 
+      async function copyFilePath(filePath) {
+        try {
+          await writeClipboard(filePath)
+          notify(t('copiedFilePath'), 'ok')
+        } catch (error) {
+          notify(`${t('copyFilePathFailed')}：${messageOf(error)}`, 'error')
+        }
+      }
+
       async function unbindDirectory(workspaceId, directoryPath) {
         if (!window.confirm(t('confirmUnbindDirectory'))) return
         await runAction(async () => {
@@ -1430,6 +1444,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 
       async function openFolder(folderPath) {
         await runAction(() => api.openFolder(folderPath), null)
+      }
+
+      async function openFileFolder(filePath) {
+        await runAction(() => api.openFileFolder(filePath), null)
       }
 
       async function removeWorkspace(project) {
@@ -1522,6 +1540,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const binding = bindingForPath(path)
         const missing = (state.missingDirectories ?? []).some(entry => normPath(entry.path) === normPath(path))
         host.openMenu({ kind: 'workspaceTree.folder', value: { path, title, isRoot: binding !== null, binding, missing } }, { x: event.clientX, y: event.clientY })
+      }
+      function openFileMenu(event, path, title) {
+        event.preventDefault()
+        event.stopPropagation()
+        clearHideTimer()
+        host.openMenu({ kind: 'workspaceTree.file', value: { path, title } }, { x: event.clientX, y: event.clientY })
       }
       function openWorkspaceMenu(event, project) {
         event.preventDefault()
@@ -1693,6 +1717,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           } else {
             nodes.push(h('button', {
               key: entry.path, type: 'button', className: 'wt-row wt-file-row', style: indent, title: entry.path,
+              onContextMenu: event => openFileMenu(event, entry.path, entry.name),
               onClick: () => {
                 try { host.openFile(entry.path) } catch (error) { notify(messageOf(error), 'error') }
               },
@@ -1895,6 +1920,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             }
             return actions
           },
+        }))
+        ctx.effect(() => ctx.contextMenus.register({
+          id: 'workspaceTree.file', target: 'workspaceTree.file', order: 100,
+          resolve: v => [
+            menuAction('copy-file-path', 'copyFilePath', () => dispatchMenu('copy-file-path', v)),
+            menuAction('open-file-folder', 'openContainingFolder', () => dispatchMenu('open-file-folder', v), { separatorBefore: true }),
+          ],
         }))
         ctx.effect(() => ctx.contextMenus.register({
           id: 'workspaceTree.workspace', target: 'workspaceTree.workspace', order: 100,
