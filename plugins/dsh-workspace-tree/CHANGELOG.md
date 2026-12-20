@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.9] - 2026-12-20
+
+### Fixed
+
+- Keep the hover session list mounted after a native context menu closes. While the menu is open the popover is lowered just beneath the native portal instead of becoming invisible; when the menu closes its layer is restored and a normal delayed hide runs only if the pointer is no longer over the popover.
+
 ## [1.3.8] - 2026-12-20
 
 ### Fixed

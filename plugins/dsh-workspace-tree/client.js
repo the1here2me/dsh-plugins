@@ -200,7 +200,7 @@ window.__ModuleLoader__.load({
 .wt-archived-row .wt-ico{color:var(--dsw-alias-label-tertiary)}
 .wt-archived-folder{flex:none;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:20px}
 .wt-pop-session-archived{color:var(--dsw-alias-label-tertiary)}
-.wt-popover-suppressed{visibility:hidden;pointer-events:none}
+.wt-popover-suppressed{z-index:1099;pointer-events:none}
 
 /* The workspace area owns both scroll axes; the host sidebar itself must not grow. */
 .wt-root{flex:1 1 auto;width:100%;max-width:100%;height:100%;max-height:100%;min-height:0;min-width:0;overflow:hidden;padding:0}
@@ -924,8 +924,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         return typeof dispose === 'function' ? dispose : undefined
       }, [host])
       useEffect(() => {
-        if (nativeMenuOpen) menuWasOpen.current = true
-        else if (menuWasOpen.current) { menuWasOpen.current = false; setPopover(null) }
+        if (nativeMenuOpen) { menuWasOpen.current = true; clearHideTimer() }
+        else if (menuWasOpen.current) { menuWasOpen.current = false; scheduleHide() }
       }, [nativeMenuOpen])
       useEffect(() => () => {
         if (noticeTimer.current !== null) clearTimeout(noticeTimer.current)
