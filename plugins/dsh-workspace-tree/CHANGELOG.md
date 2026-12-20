@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.5] - 2026-12-20
+
+### Fixed
+
+- Restored the hover popover and overflow restore popover above the application interaction layers. Lowering them globally made the pointer events land on another layer, so hover-leave closed the popover before a session could be clicked.
+- Opening a native context menu from a folder, workspace or session now closes the plugin hover popover first. The native menu therefore remains visible without sacrificing hover interaction.
+
 ## [1.3.4] - 2026-12-20
 
 ### Changed

@@ -127,7 +127,7 @@ window.__ModuleLoader__.load({
 .wt-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .wt-btn:disabled{opacity:.5;cursor:default}
 .wt-btn-primary{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}
-.wt-popover{position:fixed;z-index:1090;box-sizing:border-box;width:min(284px,calc(100vw - 24px));max-height:340px;overflow-y:auto;padding:4px;border:0;border-radius:var(--dsw-radius-lg);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-overlay));backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.4}
+.wt-popover{position:fixed;z-index:9990;box-sizing:border-box;width:min(284px,calc(100vw - 24px));max-height:340px;overflow-y:auto;padding:4px;border:0;border-radius:var(--dsw-radius-lg);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-overlay));backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.4}
 .wt-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px 6px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
 .wt-pop-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--dsw-alias-label-primary)}
 .wt-pop-list{display:flex;flex-direction:column;gap:0;padding-top:4px}
@@ -234,7 +234,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 .wt-tabs-more:hover,.wt-tabs-more[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}
 .wt-tabs-menu .wt-menu-item:disabled{opacity:.42;cursor:default}
 .wt-tabs-menu .wt-menu-item:disabled:hover{background:transparent}
-.wt-tabs-restore{position:fixed;z-index:1080;width:264px;max-height:310px;overflow-y:auto;padding:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)}
+.wt-tabs-restore{position:fixed;z-index:10010;width:264px;max-height:310px;overflow-y:auto;padding:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)}
 .wt-tabs-restore-head{padding:4px 7px 6px;border-bottom:0.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:17px}
 .wt-tabs-restore-list{display:flex;flex-direction:column;gap:1px;padding-top:4px}
 .wt-tab-restore-row{display:flex;align-items:center;gap:6px;width:100%;min-width:0;padding:6px 7px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;text-align:left;cursor:pointer}
@@ -1402,6 +1402,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
+        setPopover(null)
         const binding = bindingForPath(path)
         const missing = (state.missingDirectories ?? []).some(entry => normPath(entry.path) === normPath(path))
         host.openMenu({ kind: 'workspaceTree.folder', value: { path, title, isRoot: binding !== null, binding, missing } }, { x: event.clientX, y: event.clientY })
@@ -1410,12 +1411,14 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
+        setPopover(null)
         host.openMenu({ kind: 'workspaceTree.workspace', value: { id: project.id, title: project.title, directories: project.directories ?? [], abnormal: (state.missingDirectories ?? []).some(entry => entry.workspaceId === project.id) } }, { x: event.clientX, y: event.clientY })
       }
       function openSessionMenu(event, folderPath, folderTitle, session) {
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
+        setPopover(null)
         const listed = (state.sessions ?? []).find(item => item.id === session.id) ?? session
         host.openMenu({ kind: 'workspaceTree.session', value: { id: session.id, path: folderPath, title: folderTitle, archived: session.archived === true, running: listed.running === true } }, { x: event.clientX, y: event.clientY })
       }
