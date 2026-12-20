@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1] - 2026-12-20
+
+### Fixed
+
+- Lock the local service port while the relay process is running. The settings input is disabled while running, and the Host route rejects port changes until Stop is pressed.
+- After stopping, the user can edit and save the port, then start the service on the new port and update the DSH model request address to that same port.
+
 ## [2.1.0] - 2026-12-20
 
 ### Changed

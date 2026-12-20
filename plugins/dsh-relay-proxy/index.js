@@ -209,6 +209,7 @@ export function apply(ctx, config) {
           if (typeof body.websiteUrl !== 'string' || typeof body.apiUrl !== 'string') throw new Error('请填写官网地址和 API 地址')
           const port = body.servicePort === undefined ? current().servicePort : Number(body.servicePort)
           if (!validPort(port)) throw new Error('本地服务端口必须是 1024–65535 的整数')
+          if (port !== current().servicePort && (ready || starting !== null)) throw new Error('本地服务正在运行，请先停止服务再修改端口')
           const values = { ...validateRelayAddresses(body.websiteUrl, body.apiUrl), servicePort: port }
           const wasWanted = wanted
           await persist(values)
