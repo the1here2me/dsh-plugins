@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.27] - 2026-12-20
+
+### Added
+
+- File rows now use a native `workspaceTree.file` context menu with **Copy full file path** and **Open containing folder**. Copy uses the existing clipboard API/DOM fallback and reports success/failure. Open resolves and validates the file on the Host, then opens only its parent directory in the desktop file manager; it never launches the file itself.
+
 ## [1.3.26] - 2026-12-20
 
 ### Fixed
