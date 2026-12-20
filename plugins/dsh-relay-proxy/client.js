@@ -16,6 +16,16 @@ window.__ModuleLoader__.load({
       nav: '中转代理',
       title: '中转代理',
       intro: '由你填写官网地址和 API 地址。只对实际 baseURL 与 API 地址匹配的中转返回 usage 做修正；不请求官网地址，也不改变其他 provider 或模型。',
+      serviceTitle: '本地中转服务',
+      serviceHint: '仅监听本机回环地址；DSH 或插件启动时自动开启，插件停用、卸载或 DSH 退出时自动停止，不注册系统服务，也不在插件目录外留文件。',
+      serviceRunning: '运行中',
+      serviceStopped: '已停止',
+      serviceBusy: '处理中…',
+      serviceStart: '启动服务',
+      serviceStop: '停止服务',
+      serviceDelete: '删除服务',
+      serviceDeleteHint: '删除会停止服务并关闭随 DSH 自动启动，插件目录之外没有残留。',
+      serviceStoppedWarning: '服务已停止；如果 DSH 模型地址指向本机端口，请重新启动服务或把模型地址恢复为上游地址。',
       privacy: '两个地址只保存在本机 DSH profile，不会写入插件源码；留空两项即可停用。',
       websiteLabel: '官网地址',
       apiLabel: 'API 地址',
@@ -41,6 +51,16 @@ window.__ModuleLoader__.load({
       nav: 'Relay proxy',
       title: 'Relay proxy',
       intro: 'Enter both the official website address and the API address yourself. Only returned usage from a relay whose live baseURL matches the API address is normalized. The website is never requested, and other providers or models are untouched.',
+      serviceTitle: 'Local relay service',
+      serviceHint: 'Listens on loopback only. Starts with DSH or the plugin and stops when the plugin unloads or DSH exits. No Windows service or out-of-plugin files are registered.',
+      serviceRunning: 'Running',
+      serviceStopped: 'Stopped',
+      serviceBusy: 'Working…',
+      serviceStart: 'Start service',
+      serviceStop: 'Stop service',
+      serviceDelete: 'Delete service',
+      serviceDeleteHint: 'Delete stops the service and disables auto-start. Nothing remains outside the plugin directory.',
+      serviceStoppedWarning: 'Service is stopped. If the DSH model address points at the local port, start the service again or restore the upstream address.',
       privacy: 'Both addresses are stored only in this local DSH profile and never in plugin source. Leave both empty to disable.',
       websiteLabel: 'Official website address',
       apiLabel: 'API address',
@@ -120,6 +140,8 @@ window.__ModuleLoader__.load({
       const [savedWebsite, setSavedWebsite] = useState('')
       const [savedApi, setSavedApi] = useState('')
       const [matchedProviders, setMatchedProviders] = useState(null)
+      const [service, setService] = useState(null)
+      const [serviceBusy, setServiceBusy] = useState('')
       const [loading, setLoading] = useState(true)
       const [loadError, setLoadError] = useState(null)
       const [busy, setBusy] = useState(false)
@@ -135,6 +157,7 @@ window.__ModuleLoader__.load({
         setSavedWebsite(nextWebsite)
         setSavedApi(nextApi)
         setMatchedProviders(typeof data.matchedProviders === 'number' ? data.matchedProviders : null)
+        setService(data.service ?? null)
       }, [])
 
       const load = useCallback(async () => {
@@ -153,7 +176,10 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         mounted.current = true
         void load()
-        return () => { mounted.current = false }
+        const timer = setInterval(async () => {
+          try { const data = await request('/state'); if (mounted.current) setService(data.service ?? null) } catch { /* keep last known state */ }
+        }, 1500)
+        return () => { mounted.current = false; clearInterval(timer) }
       }, [load])
 
       const dirty = website.trim() !== savedWebsite.trim() || api.trim() !== savedApi.trim()
@@ -176,6 +202,24 @@ window.__ModuleLoader__.load({
           if (mounted.current) setBusy(false)
         }
       }, [api, applyState, busy, dirty, t, website])
+
+      const serviceAction = useCallback(async action => {
+        if (serviceBusy !== '') return
+        setServiceBusy(action)
+        setSaveError(null)
+        setNotice(null)
+        try {
+          const result = await request('/service/' + action, { method: 'POST' })
+          if (!mounted.current) return
+          if (result.ok === false) setSaveError(result.error || 'service error')
+          const data = await request('/state')
+          if (mounted.current) { applyState(data); if (action === 'stop') setNotice(t('serviceStoppedWarning')) }
+        } catch (error) {
+          if (mounted.current) setSaveError(error instanceof Error ? error.message : String(error))
+        } finally {
+          if (mounted.current) setServiceBusy('')
+        }
+      }, [applyState, mounted, serviceBusy, t])
 
       if (loading) {
         return h('div', { className: 'rp-page', 'aria-busy': true },
@@ -224,7 +268,18 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'rp-btn', disabled: busy || (website.length === 0 && api.length === 0), onClick: () => { setWebsite(''); setApi(''); clearFeedback() } }, t('clear'))),
           saveError !== null ? h('p', { className: 'rp-status rp-status-error', role: 'alert' }, `${t('saveError')}：${saveError}`) : null,
           notice !== null ? h('p', { className: 'rp-status rp-status-active', role: 'status' }, notice) : null),
-        h('p', { className: `rp-status${enabled && matchedProviders !== 0 ? ' rp-status-active' : enabled ? ' rp-status-warn' : ''}`, role: 'status' }, statusText))
+        h('p', { className: `rp-status${enabled && matchedProviders !== 0 ? ' rp-status-active' : enabled ? ' rp-status-warn' : ''}`, role: 'status' }, statusText),
+        h('div', { className: 'rp-card' },
+          h('h3', { className: 'rp-service-title' }, t('serviceTitle')),
+          h('p', { className: 'rp-helper' }, t('serviceHint')),
+          h('p', { className: `rp-status${service?.running ? ' rp-status-active' : ' rp-status-warn'}`, role: 'status' },
+            (service?.running ? t('serviceRunning') : t('serviceStopped')) + (service?.running ? ` · 127.0.0.1:${service.port} · PID ${service.pid}` : '')),
+          service?.error ? h('p', { className: 'rp-status rp-status-error', role: 'alert' }, `${t('saveError')}：${service.error}`) : null,
+          h('p', { className: 'rp-helper' }, t('serviceDeleteHint')),
+          h('div', { className: 'rp-actions' },
+            h('button', { type: 'button', className: 'rp-btn rp-btn-primary', disabled: serviceBusy !== '' || service?.running === true, onClick: () => void serviceAction('start') }, serviceBusy === 'start' ? t('serviceBusy') : t('serviceStart')),
+            h('button', { type: 'button', className: 'rp-btn', disabled: serviceBusy !== '' || service?.running !== true, onClick: () => void serviceAction('stop') }, serviceBusy === 'stop' ? t('serviceBusy') : t('serviceStop')),
+            h('button', { type: 'button', className: 'rp-btn', disabled: serviceBusy !== '' || (service?.running !== true && service?.enabled === false), onClick: () => void serviceAction('delete') }, serviceBusy === 'delete' ? t('serviceBusy') : t('serviceDelete')))))
     }
 
     return {

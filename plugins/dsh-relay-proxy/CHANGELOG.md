@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.0] - 2026-12-20
+
+### Added
+
+- Plugin-owned local HTTP API relay at loopback port `18900`, implemented by `relay-daemon.mjs` inside the plugin directory.
+- Host starts the child process through DSH's bundled Node/Electron runtime when the plugin loads or DSH opens. A private IPC channel is the lifetime lease: plugin unload/reload, explicit stop, or DSH exit closes the listener and terminates the child. No Windows service, login task, or out-of-plugin files are registered.
+- Settings console APIs and controls for start, stop, and delete (disable auto-start). Deleting a service stops it and disables automatic startup; uninstalling the plugin removes all code.
+- Streaming SSE and non-streaming JSON responses normalize Anthropic-compatible usage before DSH/pi-ai records or checks it. DSH model credentials are forwarded from incoming request headers only; they are never read from disk, stored, or logged.
+
 ## [1.0.1] - 2026-12-20
 
 ### Fixed

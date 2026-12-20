@@ -9,6 +9,7 @@ import {
   normalizeRelayUsage,
   relayContextWindow,
 } from '../usage.js'
+import { normalizeAnthropicUsage, normalizeUsageTree, transformSseLine } from '../relay-daemon.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -20,7 +21,7 @@ const usage = read('usage.js')
 
 // Public package identity and files: generic name, no shipped endpoint literals.
 assert.equal(pkg.name, 'dsh-relay-proxy')
-assert.equal(pkg.version, '1.0.1')
+assert.equal(pkg.version, '2.0.0')
 assert.equal(pkg.license, 'MIT')
 assert.equal(pkg.repository.directory, 'plugins/dsh-relay-proxy')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
@@ -59,6 +60,12 @@ assert.match(host, /apiUrl: editable\(z\.string\(\)\.default\(''\)\.description/
 assert.match(host, /const editable = schema => schema\.extra\('volatile', true\)/)
 assert.match(host, /configuredRelayProviders\(settings, apiUrl\)/)
 assert.match(host, /relayContextWindow\(settings, apiUrl, options\.provider, options\.model\)/)
+assert.match(host, /relay-daemon\.mjs/)
+assert.match(host, /RELAY_UPSTREAM_URL: apiUrl/)
+assert.match(host, /proc\.disconnect\(\)/)
+assert.match(host, /\/service\/start/)
+assert.match(host, /\/service\/stop/)
+assert.match(host, /\/service\/delete/)
 assert.doesNotMatch(host, /https?:\/\/|sha256|deepseek-flash|compaction-basic|fetch\(/i)
 assert.ok(!host.toLowerCase().includes(OLD_BRAND))
 assert.match(patch, /- insert:\n\s+- id: relay-proxy\n\s+name: 'dsh-relay-proxy'\n\s+config: \{\}/)
@@ -224,5 +231,23 @@ async function* realProviderErrorSource() {
   yield { type: 'finish', reason: { kind: 'error', failure: { code: 'CONTEXT_WINDOW_EXCEEDED', message: 'provider says prompt is too long' } } }
 }
 assert.equal((await collect(normalizeRelayStream(realProviderErrorSource(), { model: syntheticName, contextWindow: 900_000 }))).at(-1).reason.kind, 'error', 'provider-reported overflow is not rewritten')
+
+// Local HTTP relay transforms Anthropic usage on the wire, before pi-ai classifies it.
+const anthropic = { input_tokens: 717_385, cache_read_input_tokens: 716_970, cache_creation_input_tokens: 0, output_tokens: 1_868 }
+const anthropicCopy = structuredClone(anthropic)
+assert.equal(normalizeAnthropicUsage(anthropic), true)
+assert.equal(anthropic.input_tokens, 415)
+assert.equal(anthropic.cache_read_input_tokens, 716_970)
+assert.equal(anthropic.output_tokens, 1_868)
+assert.equal(normalizeAnthropicUsage(anthropicCopy), true)
+assert.equal(normalizeAnthropicUsage({ input_tokens: 415, cache_read_input_tokens: 716_970 }), false, 'already disjoint usage is not subtracted twice')
+const event = { type: 'message_start', message: { usage: { input_tokens: 717_385, cache_read_input_tokens: 716_970, cache_creation_input_tokens: 0, output_tokens: 1 } } }
+const wire = transformSseLine('data: ' + JSON.stringify(event))
+const parsedWire = JSON.parse(wire.slice(6))
+assert.equal(parsedWire.message.usage.input_tokens, 415)
+assert.equal(parsedWire.message.usage.cache_read_input_tokens, 716_970)
+assert.equal(transformSseLine('event: message_start'), 'event: message_start')
+assert.equal(transformSseLine('data: {"type":"content_block_delta","delta":{"text":"unchanged"}}'), 'data: {"type":"content_block_delta","delta":{"text":"unchanged"}}')
+assert.equal(normalizeUsageTree({ message: { usage: { input_tokens: 1_000, cache_read_input_tokens: 900, output_tokens: 2 } } }), true)
 
 console.log('Relay Proxy offline tests passed')

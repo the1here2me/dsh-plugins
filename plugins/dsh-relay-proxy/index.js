@@ -1,13 +1,13 @@
 /**
- * 中转代理（Relay Proxy）— Host usage middleware.
- *
- * The user enters both the official website address and the API address in
- * DSH Settings. Only the API address selects routes, by comparing it with each
- * provider's live configured baseURL. Nothing is embedded in this package:
- * no endpoint, hostname, API key, provider alias, or compaction override.
+ * 中转代理（Relay Proxy）— Host middleware + plugin-owned local service.
+ * Service files live beside this Host entry. The child process is tied to this
+ * plugin's lifetime through IPC; nothing is registered in Windows or copied
+ * outside the plugin directory. No real endpoint or credential is embedded.
  */
 
 import z from '@deepseek-ai/schemastery'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { configuredRelayProviders, endpointKey, normalizeRelayStream, relayContextWindow } from './usage.js'
 
 export const name = 'relay-proxy'
@@ -15,10 +15,14 @@ export const inject = ['webServer']
 
 const editable = schema => schema.extra('volatile', true)
 const SETTINGS_ROUTE = '/__dsh-relay-proxy-settings'
+const SERVICE_PORT = 18900
+const DAEMON_PATH = fileURLToPath(new URL('./relay-daemon.mjs', import.meta.url))
+const PORT_URL = 'http:' + '//127.0.0.1:' + SERVICE_PORT
 
 export const Config = z.object({
   websiteUrl: editable(z.string().default('').description('官网地址：仅保存在本机并用于标识，不参与请求，也不会被插件主动访问。')),
-  apiUrl: editable(z.string().default('').description('API 地址：只处理本机 provider 的实际 baseURL 与该地址匹配的中转返回 usage。')),
+  apiUrl: editable(z.string().default('').description('API 地址：本地中转服务转发到此上游；直连时也用于匹配该路由的返回 usage。')),
+  serviceEnabled: editable(z.boolean().default(true).description('随 DSH 自动启动本地中转服务；仅监听本机回环端口，插件停用或 DSH 退出时自动停止。')),
 })
 
 /** Read either a live volatile Config field or a plain value. */
@@ -68,12 +72,104 @@ export function apply(ctx, config) {
     websiteUrl: typeof fieldValue(config?.websiteUrl) === 'string' ? fieldValue(config.websiteUrl) : '',
     apiUrl: typeof fieldValue(config?.apiUrl) === 'string' ? fieldValue(config.apiUrl) : '',
   }
+  let savedEnabled = typeof fieldValue(config?.serviceEnabled) === 'boolean' ? fieldValue(config.serviceEnabled) : true
   const current = () => ({
     websiteUrl: typeof fieldValue(config?.websiteUrl) === 'string' ? fieldValue(config.websiteUrl) : saved.websiteUrl,
     apiUrl: typeof fieldValue(config?.apiUrl) === 'string' ? fieldValue(config.apiUrl) : saved.apiUrl,
   })
+  const enabled = () => typeof fieldValue(config?.serviceEnabled) === 'boolean' ? fieldValue(config.serviceEnabled) : savedEnabled
   const providerCount = url => configuredRelayProviders(ctx.get('settings'), url).size
 
+  let child = null
+  let ready = false
+  let wanted = false
+  let disposed = false
+  let serviceError = null
+  let starting = null
+  let restartTimer = null
+
+  const serviceState = () => ({
+    enabled: enabled(),
+    wanted,
+    running: child !== null && ready && child.connected,
+    pid: child !== null && ready ? child.pid : null,
+    host: '127.0.0.1',
+    port: SERVICE_PORT,
+    url: PORT_URL,
+    error: serviceError,
+    lifetime: 'plugin-ipc',
+  })
+
+  const scheduleRestart = () => {
+    if (disposed || !wanted || restartTimer !== null) return
+    restartTimer = setTimeout(() => { restartTimer = null; if (!disposed && wanted) void startService() }, 900)
+    restartTimer.unref?.()
+  }
+
+  async function stopService() {
+    wanted = false
+    if (restartTimer !== null) { clearTimeout(restartTimer); restartTimer = null }
+    const proc = child
+    ready = false
+    if (proc === null) return
+    await new Promise(resolve => {
+      let finished = false
+      const done = () => { if (!finished) { finished = true; resolve() } }
+      proc.once('exit', done)
+      try { proc.send({ type: 'shutdown' }) } catch { /* already disconnected */ }
+      try { proc.disconnect() } catch { /* already disconnected */ }
+      const fallback = setTimeout(() => { try { proc.kill() } catch { /* gone */ } done() }, 1800)
+      fallback.unref?.()
+    })
+    if (child === proc) { child = null; ready = false }
+  }
+
+  function startService() {
+    if (disposed) return Promise.resolve(serviceState())
+    wanted = true
+    if (child !== null && ready && child.connected) return Promise.resolve(serviceState())
+    if (starting !== null) return starting
+    const apiUrl = current().apiUrl
+    if (endpointKey(apiUrl) === null) { serviceError = '请先保存有效的 API 地址'; wanted = false; return Promise.resolve(serviceState()) }
+    serviceError = null
+    starting = new Promise(resolve => {
+      let settled = false
+      const finish = () => { if (!settled) { settled = true; resolve(serviceState()) } }
+      let proc
+      try {
+        proc = spawn(process.execPath, [DAEMON_PATH], {
+          cwd: fileURLToPath(new URL('.', import.meta.url)),
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', RELAY_PORT: String(SERVICE_PORT), RELAY_UPSTREAM_URL: apiUrl },
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, detached: false,
+        })
+      } catch { serviceError = '无法启动本地服务'; wanted = false; starting = null; finish(); return }
+      child = proc
+      ready = false
+      const startupTimer = setTimeout(() => { if (!ready) { serviceError = '本地服务启动超时'; wanted = false; try { proc.kill() } catch { /* gone */ } finish() } }, 5000)
+      startupTimer.unref?.()
+      proc.on('message', message => {
+        if (message?.type === 'ready') { ready = true; clearTimeout(startupTimer); finish() }
+        else if (message?.type === 'error') { serviceError = message.message || '本地服务启动失败'; wanted = false; clearTimeout(startupTimer); finish() }
+      })
+      proc.on('error', () => { serviceError = '本地服务进程错误'; wanted = false; clearTimeout(startupTimer); finish() })
+      proc.on('exit', () => {
+        clearTimeout(startupTimer)
+        if (child === proc) { child = null; ready = false }
+        finish()
+        if (!disposed && wanted) scheduleRestart()
+      })
+    }).finally(() => { starting = null })
+    return starting
+  }
+
+  async function persist(patch) {
+    const entry = ctx.fiber?.entry
+    const editor = ctx.get?.('configEditor')
+    if (entry === undefined || editor === undefined) throw new Error('当前 profile 无法保存插件设置')
+    await editor.edit(entry, previous => ({ ...previous, ...patch }))
+  }
+
+  ctx.effect(() => () => { disposed = true; void stopService() })
   ctx.effect(() => ctx.on('llm/stream', (options, next) => {
     const apiUrl = current().apiUrl
     const settings = ctx.get('settings')
@@ -95,19 +191,40 @@ export function apply(ctx, config) {
         const method = (req.method ?? 'GET').toUpperCase()
         if (method === 'GET' && (sub === '' || sub === '/state')) {
           const values = current()
-          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl) })
+          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl), service: serviceState() })
           return
         }
         if (method === 'POST' && sub === '/settings') {
           const body = await readJsonBody(req)
           if (typeof body.websiteUrl !== 'string' || typeof body.apiUrl !== 'string') throw new Error('请填写官网地址和 API 地址')
           const values = validateRelayAddresses(body.websiteUrl, body.apiUrl)
-          const entry = ctx.fiber?.entry
-          const editor = ctx.get?.('configEditor')
-          if (entry === undefined || editor === undefined) throw new Error('当前 profile 无法保存插件设置')
-          await editor.edit(entry, previous => ({ ...previous, ...values }))
+          const wasWanted = wanted
+          await persist(values)
           saved = values
-          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl) })
+          if (wasWanted) {
+            await stopService()
+            if (endpointKey(values.apiUrl) !== null) await startService()
+          }
+          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl), service: serviceState() })
+          return
+        }
+        if (method === 'POST' && sub === '/service/start') {
+          await persist({ serviceEnabled: true })
+          savedEnabled = true
+          const state = await startService()
+          sendJson(res, 200, { ok: state.running, service: state, error: state.error ?? undefined })
+          return
+        }
+        if (method === 'POST' && sub === '/service/stop') {
+          await stopService()
+          sendJson(res, 200, { ok: true, service: serviceState() })
+          return
+        }
+        if (method === 'POST' && sub === '/service/delete') {
+          await stopService()
+          await persist({ serviceEnabled: false })
+          savedEnabled = false
+          sendJson(res, 200, { ok: true, service: serviceState() })
           return
         }
         sendJson(res, 404, { ok: false, error: '未知接口' })
@@ -116,4 +233,6 @@ export function apply(ctx, config) {
       }
     },
   }))
+
+  if (enabled()) void startService()
 }

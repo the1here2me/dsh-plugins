@@ -1,6 +1,6 @@
 {
   "name": "dsh-relay-proxy",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "Configurable relay proxy usage normalizer for DeepSeek Harness. Both the official website address and API address are entered locally by the user.",
   "license": "MIT",
   "repository": {
@@ -25,6 +25,7 @@
     "index.js",
     "client.js",
     "usage.js",
+    "relay-daemon.mjs",
     "cordis.patch.yml",
     "README.md",
     "CHANGELOG.md",
