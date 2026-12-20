@@ -1756,7 +1756,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const t = ctx.locale.bind(NS)
         const originalStartSession = ctx.uiWorkspace.startSession
         const startSessionProxy = (workspaceId, options) => {
-          if (typeof workspaceId !== 'string' || options?.prompt !== undefined) return originalStartSession.call(ctx.uiWorkspace, workspaceId, options)
+          const snapshot = ctx.sessions.list.getSnapshot()
+          const active = Object.values(snapshot?.byId ?? {}).find(row => (row.retainedBy?.mainView ?? 0) > 0)
+          if (typeof workspaceId !== 'string' || options?.prompt !== undefined || active?.blank !== true) return originalStartSession.call(ctx.uiWorkspace, workspaceId, options)
           window.dispatchEvent(new CustomEvent('workspace-tree:new-session-request', { detail: { workspaceId: workspaceId ?? null } }))
         }
         ctx.uiWorkspace.startSession = startSessionProxy

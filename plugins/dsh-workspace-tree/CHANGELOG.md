@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.13] - 2026-12-20
+
+### Fixed
+
+- Intercept a workspace choice only when the current main session is an unsubmitted blank draft. The first native New session click now passes through so DSH renders its blank hero and workspace dropdown; choosing a workspace there opens the filtered folder picker.
+
 ## [1.3.12] - 2026-12-20
 
 ### Fixed
