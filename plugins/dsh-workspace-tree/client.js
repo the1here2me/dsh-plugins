@@ -1755,7 +1755,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
-        const originalStartSession = ctx.uiWorkspace.startSession
+        const nativeStartKey = Symbol.for('workspace-tree.native-start-session')
+        const prototypeStart = Object.getPrototypeOf(ctx.uiWorkspace)?.startSession
+        const originalStartSession = ctx.uiWorkspace[nativeStartKey] ?? (typeof prototypeStart === 'function' && !String(prototypeStart).includes('startSessionProxy') ? prototypeStart : ctx.uiWorkspace.startSession)
+        ctx.uiWorkspace[nativeStartKey] = originalStartSession
         const startSessionProxy = (workspaceId, options) => {
           const snapshot = ctx.sessions.list.getSnapshot()
           const active = Object.values(snapshot?.byId ?? {}).find(row => (row.retainedBy?.mainView ?? 0) > 0)

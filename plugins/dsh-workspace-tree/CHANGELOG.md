@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.15] - 2026-12-20
+
+### Fixed
+
+- Pin the original native `uiWorkspace.startSession` on the service under a private Symbol and always intercept relative to that function. Repeated plugin hot reloads can no longer capture an earlier proxy as “native”, which made the top New session button call a dead proxy and appear unresponsive.
+
 ## [1.3.14] - 2026-12-20
 
 ### Fixed
