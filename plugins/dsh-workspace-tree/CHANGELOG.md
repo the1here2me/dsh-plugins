@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.7] - 2026-12-20
+
+### Fixed
+
+- Do not unmount the session hover popover before opening a native context menu. The popover now stays mounted and is visually suppressed while `contextMenus.active` is non-null, then closes after the native menu is dismissed. This preserves the originating interaction target and prevents both surfaces from disappearing on right-click.
+
 ## [1.3.6] - 2026-12-20
 
 ### Changed

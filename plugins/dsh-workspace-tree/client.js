@@ -200,6 +200,7 @@ window.__ModuleLoader__.load({
 .wt-archived-row .wt-ico{color:var(--dsw-alias-label-tertiary)}
 .wt-archived-folder{flex:none;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:20px}
 .wt-pop-session-archived{color:var(--dsw-alias-label-tertiary)}
+.wt-popover-suppressed{visibility:hidden;pointer-events:none}
 
 /* The workspace area owns both scroll axes; the host sidebar itself must not grow. */
 .wt-root{flex:1 1 auto;width:100%;max-width:100%;height:100%;max-height:100%;min-height:0;min-width:0;overflow:hidden;padding:0}
@@ -888,6 +889,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [notice, setNotice] = useState(null)
       const [menu, setMenu] = useState(null)
       const [popover, setPopover] = useState(null)
+      const [nativeMenuOpen, setNativeMenuOpen] = useState(false)
+      const menuWasOpen = useRef(false)
       const [dialog, setDialog] = useState(null)
       const [picker, setPicker] = useState(null)
       const [actionBusy, setActionBusy] = useState(false)
@@ -912,6 +915,16 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         if (noticeTimer.current !== null) clearTimeout(noticeTimer.current)
         noticeTimer.current = setTimeout(() => { setNotice(null); noticeTimer.current = null }, kind === 'error' ? 6500 : 4200)
       }, [])
+      useEffect(() => {
+        const sync = () => setNativeMenuOpen(host.hasOpenMenu())
+        sync()
+        const dispose = host.subscribeMenu(sync)
+        return typeof dispose === 'function' ? dispose : undefined
+      }, [host])
+      useEffect(() => {
+        if (nativeMenuOpen) menuWasOpen.current = true
+        else if (menuWasOpen.current) { menuWasOpen.current = false; setPopover(null) }
+      }, [nativeMenuOpen])
       useEffect(() => () => {
         if (noticeTimer.current !== null) clearTimeout(noticeTimer.current)
         if (hideTimer.current !== null) clearTimeout(hideTimer.current)
@@ -1417,7 +1430,6 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
-        setPopover(null)
         const binding = bindingForPath(path)
         const missing = (state.missingDirectories ?? []).some(entry => normPath(entry.path) === normPath(path))
         host.openMenu({ kind: 'workspaceTree.folder', value: { path, title, isRoot: binding !== null, binding, missing } }, { x: event.clientX, y: event.clientY })
@@ -1426,14 +1438,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
-        setPopover(null)
         host.openMenu({ kind: 'workspaceTree.workspace', value: { id: project.id, title: project.title, directories: project.directories ?? [], abnormal: (state.missingDirectories ?? []).some(entry => entry.workspaceId === project.id) } }, { x: event.clientX, y: event.clientY })
       }
       function openSessionMenu(event, folderPath, folderTitle, session) {
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
-        setPopover(null)
         const listed = (state.sessions ?? []).find(item => item.id === session.id) ?? session
         host.openMenu({ kind: 'workspaceTree.session', value: { id: session.id, path: folderPath, title: folderTitle, archived: session.archived === true, running: listed.running === true } }, { x: event.clientX, y: event.clientY })
       }
@@ -1507,7 +1517,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           ? sessionsForWorkspace(popoverWorkspace)
           : sessionsFor(popover.path)
         return h('div', {
-          className: 'wt-popover', role: 'dialog', 'aria-label': `${popover.title} · ${t('sessions')}`,
+          className: 'wt-popover' + (nativeMenuOpen ? ' wt-popover-suppressed' : ''), role: 'dialog', 'aria-label': `${popover.title} · ${t('sessions')}`,
           style: { left: `${popover.left}px`, top: `${popover.top}px` },
           onMouseEnter: clearHideTimer, onMouseLeave: scheduleHide, onPointerEnter: clearHideTimer, onPointerLeave: scheduleHide,
           onContextMenu: event => popoverWorkspace !== null && popoverWorkspace !== undefined
@@ -1727,6 +1737,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const host = {
           t,
           openMenu: (target, point) => ctx.contextMenus.open(target, point),
+          hasOpenMenu: () => ctx.contextMenus.active.getSnapshot() !== null,
+          subscribeMenu: listener => ctx.contextMenus.active.subscribe(listener),
           pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
           openSession: sessionId => {
             window.dispatchEvent(new CustomEvent('workspace-tree:session-open-request', { detail: { sessionId } }))
