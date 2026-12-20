@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.6] - 2026-12-20
+
+### Changed
+
+- Top session-tab right-click now also uses DSH's native shared context menu. Move to first, move left, move right and move last are registered native contributions with disabled boundary states; the old custom tab-order popup is no longer opened.
+
 ## [1.3.5] - 2026-12-20
 
 ### Fixed

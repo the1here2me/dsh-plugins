@@ -679,11 +679,26 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         })
         setMenu(null)
       }
+      useEffect(() => {
+        const handleTabMenu = event => {
+          const detail = event?.detail ?? {}
+          const id = detail.payload?.id
+          if (typeof id !== 'string') return
+          if (detail.action === 'tab-first') moveTab(id, 'first')
+          else if (detail.action === 'tab-left') moveTab(id, -1)
+          else if (detail.action === 'tab-right') moveTab(id, 1)
+          else if (detail.action === 'tab-last') moveTab(id, 'last')
+        }
+        window.addEventListener('workspace-tree:menu-action', handleTabMenu)
+        return () => window.removeEventListener('workspace-tree:menu-action', handleTabMenu)
+      })
       const openTabMenu = (event, id) => {
         event.preventDefault()
         event.stopPropagation()
         setRestoreOpen(false)
-        setMenu({ id, left: Math.min(event.clientX, Math.max(8, window.innerWidth - 164)), top: Math.min(event.clientY, Math.max(8, window.innerHeight - 156)) })
+        setMenu(null)
+        const index = visibleIds.indexOf(id)
+        host.openMenu({ kind: 'workspaceTree.tab', value: { id, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1 } }, { x: event.clientX, y: event.clientY })
       }
       const toggleRestore = event => {
         if (overflowIds.length === 0) return
@@ -1777,6 +1792,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
               menuAction('delete-session', 'deleteSession', () => dispatchMenu('delete-session', v), { danger: true, separatorBefore: true }),
             ]
           },
+        }))
+        ctx.effect(() => ctx.contextMenus.register({
+          id: 'workspaceTree.tab', target: 'workspaceTree.tab', order: 100,
+          resolve: v => [
+            menuAction('tab-first', 'tabMoveFirst', () => dispatchMenu('tab-first', v), { disabled: v.canLeft !== true }),
+            menuAction('tab-left', 'tabMoveLeft', () => dispatchMenu('tab-left', v), { disabled: v.canLeft !== true }),
+            menuAction('tab-right', 'tabMoveRight', () => dispatchMenu('tab-right', v), { disabled: v.canRight !== true }),
+            menuAction('tab-last', 'tabMoveLast', () => dispatchMenu('tab-last', v), { disabled: v.canRight !== true }),
+          ],
         }))
         ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
           // Shipped WorkspaceBrowser occupies this single slot at the default
