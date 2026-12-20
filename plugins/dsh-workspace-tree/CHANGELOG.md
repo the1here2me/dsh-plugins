@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.23] - 2026-12-20
+
+### Fixed
+
+- Reserve the workspace tree scrollbar gutter with `scrollbar-gutter: stable` on `.wt-scroll`, preventing directory rows and right-aligned counts from shifting horizontally when a classic scrollbar appears or disappears.
+
+### Changed
+
+- Increase the focused active session-tab blue tint from 14% to 30% translucent theme blue for a clearer tech-style highlight.
+
 ## [1.3.22] - 2026-12-20
 
 ### Fixed

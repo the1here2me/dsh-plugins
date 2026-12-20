@@ -212,7 +212,7 @@ window.__ModuleLoader__.load({
 .wt-root{flex:1 1 auto;width:100%;max-width:100%;height:100%;max-height:100%;min-height:0;min-width:0;overflow:hidden;padding:0}
 .wt-head{flex:none}
 .wt-notice{flex:none}
-.wt-scroll{flex:1 1 auto;width:100%;max-width:100%;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:16px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l2) transparent}
+.wt-scroll{flex:1 1 auto;width:100%;max-width:100%;min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;padding-bottom:16px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l2) transparent}
 .wt-scroll::-webkit-scrollbar{width:6px;height:6px}
 .wt-scroll::-webkit-scrollbar-track{background:transparent}
 .wt-scroll::-webkit-scrollbar-thumb{background:var(--dsw-alias-border-l2);border-radius:3px}
@@ -230,7 +230,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 .wt-tab{position:relative;display:flex;align-items:center;gap:5px;flex:0 1 180px;width:180px;min-width:80px;max-width:170px;height:28px;padding:0 28px 0 10px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer}
 .wt-tab:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-base))}
 .wt-tab-active,.wt-tab-active:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-primary)}
-.wt-tab-active.wt-tab-active-input,.wt-tab-active.wt-tab-active-input:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);color:var(--dsw-alias-label-primary)}
+.wt-tab-active.wt-tab-active-input,.wt-tab-active.wt-tab-active-input:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,transparent);color:var(--dsw-alias-label-primary)}
 .wt-tab:focus-visible,.wt-tab-x:focus-visible,.wt-tabs-more:focus-visible,.wt-tab-restore-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .wt-tab-title{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.4}
 .wt-tab-mode{display:inline-block;flex:none;height:auto;padding:0 2px;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;font-weight:400;letter-spacing:0;white-space:nowrap}
