@@ -350,7 +350,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const stripRef = useRef(null)
       const previousActive = useRef(null)
 
-      useEffect(() => {
+      useLayoutEffect(() => {
         if (activeId === null) return
         setOrder(prev => prev.includes(activeId) ? prev : [...prev, activeId])
         if (previousActive.current !== null && previousActive.current !== activeId) {
@@ -363,6 +363,21 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }
         previousActive.current = activeId
       }, [activeId])
+
+      useEffect(() => {
+        const restoreRequested = event => {
+          const id = event?.detail?.sessionId
+          if (typeof id !== 'string' || id.length === 0) return
+          setMinimized(prev => {
+            if (!prev.has(id)) return prev
+            const next = new Set(prev)
+            next.delete(id)
+            return next
+          })
+        }
+        window.addEventListener('workspace-tree:session-open-request', restoreRequested)
+        return () => window.removeEventListener('workspace-tree:session-open-request', restoreRequested)
+      }, [])
 
       useEffect(() => {
         const removeDeleted = event => {
@@ -382,7 +397,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           window.setTimeout(() => {
             try {
               if (next !== undefined) host.openSession(next)
-              else host.startSession()
+              else host.clearSession()
             } catch (error) { console.error('[workspace-tree] switch after deleted tab failed', error) }
           }, 650)
         }
@@ -595,7 +610,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }
         try {
           if (next !== null) host.openSession(next)
-          else host.startSession()
+          else host.clearSession()
         } catch (error) { console.error('[workspace-tree] minimize tab failed', error) }
       }
       const restoreTab = id => {
@@ -646,7 +661,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         setRestoreOpen(true)
       }
 
-      if (!hasTabs) return null
+      if (!hasTabs || visibleIds.length === 0) return null
       const style = rect === null
         ? { left: '0px', top: '0px', width: '0px', height: '0px', visibility: 'hidden' }
         : { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` }
@@ -1488,8 +1503,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const host = {
           t,
           pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
-          openSession: sessionId => ctx.uiWorkspace.openSession(sessionId),
+          openSession: sessionId => {
+            window.dispatchEvent(new CustomEvent('workspace-tree:session-open-request', { detail: { sessionId } }))
+            ctx.uiWorkspace.openSession(sessionId)
+          },
           startSession: () => ctx.uiWorkspace.startSession(),
+          clearSession: () => {
+            if (typeof ctx.uiWorkspace.clearMain !== 'function') throw new Error('当前 DSH 版本不支持空白会话视图')
+            ctx.uiWorkspace.clearMain()
+          },
           getSnapshot: () => ctx.sessions.list.getSnapshot(),
           subscribe: listener => ctx.sessions.list.subscribe(listener),
           archiveSession: sessionId => ctx.uiWorkspace.archiveSession(sessionId),

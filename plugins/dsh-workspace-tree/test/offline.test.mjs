@@ -251,6 +251,13 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
+  assert.equal(manifest.version, '1.2.1')
+  const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
+  assert.match(clientSource, /host\.clearSession\(\)/)
+  assert.doesNotMatch(clientSource, /else host\.startSession\(\)/)
+  assert.match(clientSource, /window\.dispatchEvent\(new CustomEvent\('workspace-tree:session-open-request'/)
+  assert.match(clientSource, /useLayoutEffect\(\(\) => \{\s*if \(activeId === null\) return/)
   console.log('workspace-tree offline tests passed')
 } finally {
   if (previousHome === undefined) delete process.env.DSH_HOME

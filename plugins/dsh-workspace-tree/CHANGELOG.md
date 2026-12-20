@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.1] - 2026-12-20
+
+### Fixed
+
+- Minimizing the last visible session tab now clears the main view and shows the native blank page/wallpaper instead of creating a new session. Background sessions keep running and can be restored from the workspace tree.
+- Clicking a session in the workspace tree now restores its minimized tab before opening, including when it is the only/active session.
+- Active-tab registration uses a layout effect, so opening a session or restoring DSH cannot paint the native conversation window before its top tab is ready.
+- Deleting the active last tab also clears to the blank view rather than starting a new session.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added
