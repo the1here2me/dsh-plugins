@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.24] - 2026-12-20
+
+### Fixed
+
+- Focused-tab blue now depends on the selected tab and whether the DSH window is in the foreground, not on the composer or `document.activeElement`. Clicking the active tab itself no longer removes the blue highlight; its own focus is still inside the focused window.
+- Removed text-input focus listeners that made the blue state practically unreachable. Window blur, refocus and visibility changes remain tracked and cleaned up.
+
 ## [1.3.23] - 2026-12-20
 
 ### Fixed
