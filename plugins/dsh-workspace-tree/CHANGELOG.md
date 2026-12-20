@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.3] - 2026-12-21
+
+### Fixed
+
+- An explicit per-session directory record that still points at an existing directory inside a bound root now wins over root aliases. Previously an old alias from a nested root (for example `...\deepseek-plugin\rag` back to its parent) silently re-mapped every successful relocation to that child back to the parent on the next refresh. Aliases still apply when no valid explicit record exists, and root rebinding continues to remap records explicitly.
+
 ## [1.4.2] - 2026-12-21
 
 ### Fixed

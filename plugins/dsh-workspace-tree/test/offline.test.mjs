@@ -265,7 +265,7 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.4.2')
+  assert.equal(manifest.version, '1.4.3')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
@@ -513,6 +513,20 @@ try {
     state: remapped.state, session: { id: 'r1', cwd: 'D:\\OldRoot\\sub' }, workspaces: [{ id: 'ws', directories: [{ path: 'E:\\NewRoot' }] }],
     existsDirectory: p => p === 'E:\\NewRoot' || p === 'E:\\NewRoot\\sub',
   }), 'E:\\NewRoot\\sub')
+  const nestedAliasState = directoryState.normalizeDirectoryState({
+    sessions: { nested: { path: 'E:\\NewHome\\workspace\\rag' } },
+    aliases: [{ from: 'E:\\NewHome\\workspace\\rag', to: 'E:\\NewHome\\workspace' }],
+  })
+  const nestedExists = p => p === 'E:\\NewHome\\workspace' || p === 'E:\\NewHome\\workspace\\rag'
+  assert.equal(directoryState.resolveSessionDirectory({
+    state: nestedAliasState, session: { id: 'nested', cwd: 'D:\\Old\\deepseek-rag' }, workspaces: oneRoot, existsDirectory: nestedExists,
+  }), 'E:\\NewHome\\workspace\\rag', 'an explicit session record wins over a root alias that maps back to its parent')
+  const nestedRecorded = directoryState.recordSessionDirectories({
+    state: nestedAliasState, sessions: [{ sessionId: 'nested', cwd: 'D:\\Old\\deepseek-rag' }], workspaces: oneRoot, existsDirectory: nestedExists,
+  })
+  assert.equal(nestedRecorded.directories.nested, 'E:\\NewHome\\workspace\\rag')
+  assert.equal(nestedRecorded.state.sessions.nested.path, 'E:\\NewHome\\workspace\\rag')
+  assert.equal(nestedRecorded.changed, false, 'refresh keeps the explicit nested target instead of rewriting it to the parent')
 
   // Moving DSH_HOME only rebinds metadata. Both the visible root session and
   // its subagent keep their original DSH artifacts byte-for-byte.

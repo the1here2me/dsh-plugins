@@ -78,10 +78,13 @@ function matchingMissingRoot(candidate, roots) {
 }
 
 /**
- * Effective display directory for one session. The plugin record is preferred
- * over the raw DSH header so an explicit rebind survives header drift. A
- * missing path whose ancestor name matches exactly one live bound root falls
- * back to that root; ambiguous matches are left unassigned.
+ * Effective display directory for one session. A plugin record that still
+ * points at an existing directory inside a bound root is authoritative and
+ * must not be re-mapped by a root alias: otherwise an explicit per-session
+ * move into an earlier rebound root is silently undone on the next read.
+ * Aliases apply only when no valid explicit record exists. Missing paths
+ * whose ancestor name matches exactly one live bound root fall back to that
+ * root; ambiguous matches are left unassigned.
  */
 export function resolveSessionDirectory({ state, session, workspaces, existsDirectory = () => false }) {
   const normalized = normalizeDirectoryState(state)
@@ -93,6 +96,14 @@ export function resolveSessionDirectory({ state, session, workspaces, existsDire
   }
   if (roots.length === 0) return null
   const recorded = normalized.sessions[session.id]?.path
+  if (typeof recorded === 'string' && recorded.length > 0) {
+    const resolved = path.resolve(recorded)
+    const owners = roots.filter(root => isWithin(root, resolved)).sort((left, right) => right.length - left.length)
+    if (owners.length > 0) {
+      const owner = owners[0]
+      if (pathKey(resolved) === pathKey(owner) || isDirectoryLike(resolved, existsDirectory)) return resolved
+    }
+  }
   const candidates = [recorded, session.cwd].filter(value => typeof value === 'string' && value.length > 0)
   for (const candidate of candidates) {
     const mapped = resolveDirectoryAlias(normalized, candidate, existsDirectory)
