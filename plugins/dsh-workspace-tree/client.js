@@ -991,9 +991,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const dialogInputRef = useRef(null)
 
       const notify = useCallback((text, kind = 'ok') => {
+        // Successful operations are silent: inserted notice rows changed the
+        // scroll area height and made the whole workspace tree jump. Keep
+        // error feedback, but never render success toasts in the layout.
+        if (kind !== 'error') return
         setNotice({ text, kind })
         if (noticeTimer.current !== null) clearTimeout(noticeTimer.current)
-        noticeTimer.current = setTimeout(() => { setNotice(null); noticeTimer.current = null }, kind === 'error' ? 6500 : 4200)
+        noticeTimer.current = setTimeout(() => { setNotice(null); noticeTimer.current = null }, 6500)
       }, [])
       useEffect(() => {
         const sync = () => setNativeMenuOpen(host.hasOpenMenu())

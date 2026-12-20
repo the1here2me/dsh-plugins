@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.28] - 2026-12-20
+
+### Changed
+
+- Suppress all successful action notices in the workspace tree. Copy-path, open-folder, archive, create, rename and other successful right-click operations no longer insert a notice row, so the scroll area height and directory layout never jump. Real errors remain visible.
+
 ## [1.3.27] - 2026-12-20
 
 ### Added
