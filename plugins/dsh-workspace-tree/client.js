@@ -29,6 +29,7 @@ window.__ModuleLoader__.load({
       noticeNamed: '工作区已创建，右键可随时添加工作目录', noticeBound: '已绑定工作目录', noticeDirectoryUnbound: '已解除目录绑定（文件与会话保留）',
       refreshDirs: '刷新目录', refreshDone: '已同步目录', noticeBindCancelled: '未选择目录，已取消添加', showArchived: '显示已归档', hideArchived: '隐藏已归档', archivedTag: '已归档', archiveSession: '归档会话', unarchiveSession: '取消归档',
       noticeArchived: '会话已归档', noticeUnarchived: '会话已取消归档', copySessionId: '复制会话 ID', copySessionIdFailed: '复制会话 ID 失败',
+      copyDirectoryPath: '复制完整路径', copiedDirectoryPath: '已复制目录完整路径', copyDirectoryPathFailed: '复制目录路径失败',
       confirmDeleteSession: '确定彻底删除这个会话吗？会话记录将被永久移除，不可恢复。运行中或仍在打开的会话无法删除。',
       confirmRemoveWorkspace: '确定移除这个工作区吗？只删除这个工作区及其目录关联，不删除目录文件或会话历史。',
       confirmUnbindDirectory: '确定解除这个目录与工作区的绑定吗？不会删除目录文件或会话历史。',
@@ -69,6 +70,7 @@ window.__ModuleLoader__.load({
       noticeNamed: 'Workspace created; right-click it to add a directory later', noticeBound: 'Working directory bound', noticeDirectoryUnbound: 'Directory unbound (files and sessions kept)',
       refreshDirs: 'Refresh directories', refreshDone: 'Directories refreshed', noticeBindCancelled: 'No folder chosen; nothing added', showArchived: 'Show archived', hideArchived: 'Hide archived', archivedTag: 'Archived', archiveSession: 'Archive session', unarchiveSession: 'Unarchive session',
       noticeArchived: 'Session archived', noticeUnarchived: 'Session unarchived', copySessionId: 'Copy session ID', copySessionIdFailed: 'Failed to copy session ID',
+      copyDirectoryPath: 'Copy full path', copiedDirectoryPath: 'Full directory path copied', copyDirectoryPathFailed: 'Failed to copy directory path',
       confirmDeleteSession: 'Permanently delete this session? Its records will be removed and cannot be recovered. Running or still-open sessions cannot be deleted.',
       confirmRemoveWorkspace: 'Remove this workspace and its directory links? Bound files and session history are kept.',
       confirmUnbindDirectory: 'Unbind this directory from the workspace? Its files and session history are kept.',
@@ -958,6 +960,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           if (action === 'purge-workspace') { void purgeWorkspace({ id: p.id, title: p.title, directories: p.directories ?? [] }); return }
           if (action === 'remove-workspace') { void removeWorkspace({ id: p.id, title: p.title, directories: p.directories ?? [] }); return }
           if (action === 'copy-session-id') { void copySessionId(p.id); return }
+          if (action === 'copy-directory-path') { void copyDirectoryPath(p.path); return }
           if (action === 'change-session-directory') {
             const listed = (state.sessions ?? []).find(session => session.id === p.id)
             if (listed !== undefined) startSessionRelocation(listed)
@@ -1303,6 +1306,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           await writeClipboard(sessionId)
         } catch (error) {
           notify(`${t('copySessionIdFailed')}：${messageOf(error)}`, 'error')
+        }
+      }
+
+      async function copyDirectoryPath(directoryPath) {
+        try {
+          await writeClipboard(directoryPath)
+          notify(t('copiedDirectoryPath'), 'ok')
+        } catch (error) {
+          notify(`${t('copyDirectoryPathFailed')}：${messageOf(error)}`, 'error')
         }
       }
 
@@ -1783,6 +1795,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           resolve: v => {
             const actions = [
               menuAction('new-session', 'newSession', () => dispatchMenu('new-session', v)),
+              menuAction('copy-directory-path', 'copyDirectoryPath', () => dispatchMenu('copy-directory-path', v)),
               menuAction('new-folder', 'newFolder', () => dispatchMenu('new-folder', v)),
             ]
             if (!v.isRoot) actions.push(menuAction('delete-folder', 'deleteFolder', () => dispatchMenu('delete-folder', v), { danger: true }))

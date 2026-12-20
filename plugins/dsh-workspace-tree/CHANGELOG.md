@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.19] - 2026-12-20
+
+### Added
+
+- Native directory context menu now includes Copy full path. It copies the selected directory's absolute path via the clipboard API with the existing DOM copy fallback and shows success/failure feedback.
+
 ## [1.3.18] - 2026-12-20
 
 ### Fixed
