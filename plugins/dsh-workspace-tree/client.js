@@ -969,15 +969,6 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         window.addEventListener('workspace-tree:menu-action', onNativeMenuAction)
         return () => window.removeEventListener('workspace-tree:menu-action', onNativeMenuAction)
       })
-      useEffect(() => host.onNewSessionRequest(event => {
-        const requested = event?.detail?.workspaceId
-        const normalize = value => String(value).replace(/^workspace-/, '')
-        const workspace = typeof requested === 'string'
-          ? (state.workspaces ?? []).find(item => normalize(item.id) === normalize(requested))
-          : null
-        setPopover(null)
-        setPicker({ kind: 'newSession', workspaceId: workspace?.id ?? null, title: t('pickerTitleNewSession') })
-      }))
       // The host sidebar is itself scrollable. Constrain our root to the space
       // left below the native navigation so only .wt-scroll handles wheel input.
       useLayoutEffect(() => {
@@ -1755,18 +1746,6 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
-        const nativeStartKey = Symbol.for('workspace-tree.native-start-session')
-        const prototypeStart = Object.getPrototypeOf(ctx.uiWorkspace)?.startSession
-        const originalStartSession = ctx.uiWorkspace[nativeStartKey] ?? (typeof prototypeStart === 'function' && !String(prototypeStart).includes('startSessionProxy') ? prototypeStart : ctx.uiWorkspace.startSession)
-        ctx.uiWorkspace[nativeStartKey] = originalStartSession
-        const startSessionProxy = (workspaceId, options) => {
-          const snapshot = ctx.sessions.list.getSnapshot()
-          const active = Object.values(snapshot?.byId ?? {}).find(row => (row.retainedBy?.mainView ?? 0) > 0)
-          if (typeof workspaceId !== 'string' || options === undefined || options.prompt !== undefined || active?.blank !== true) return originalStartSession.call(ctx.uiWorkspace, workspaceId, options)
-          window.dispatchEvent(new CustomEvent('workspace-tree:new-session-request', { detail: { workspaceId: workspaceId ?? null } }))
-        }
-        ctx.uiWorkspace.startSession = startSessionProxy
-        ctx.effect(() => () => { if (ctx.uiWorkspace.startSession === startSessionProxy) ctx.uiWorkspace.startSession = originalStartSession })
         const host = {
           t,
           openMenu: (target, point) => ctx.contextMenus.open(target, point),
@@ -1777,17 +1756,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             window.dispatchEvent(new CustomEvent('workspace-tree:session-open-request', { detail: { sessionId } }))
             ctx.uiWorkspace.openSession(sessionId)
           },
-          startSession: (...args) => originalStartSession.apply(ctx.uiWorkspace, args),
+          startSession: () => ctx.uiWorkspace.startSession(),
           clearSession: () => {
             if (typeof ctx.uiWorkspace.clearMain !== 'function') throw new Error('当前 DSH 版本不支持空白会话视图')
             ctx.uiWorkspace.clearMain()
           },
           getSnapshot: () => ctx.sessions.list.getSnapshot(),
           subscribe: listener => ctx.sessions.list.subscribe(listener),
-          onNewSessionRequest: listener => {
-            window.addEventListener('workspace-tree:new-session-request', listener)
-            return () => window.removeEventListener('workspace-tree:new-session-request', listener)
-          },
           archiveSession: sessionId => ctx.uiWorkspace.archiveSession(sessionId),
           unarchiveSession: sessionId => ctx.uiWorkspace.unarchiveSession(sessionId),
           openFile: filePath => {

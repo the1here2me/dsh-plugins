@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.17] - 2026-12-20
+
+### Fixed
+
+- Removed the experimental monkeypatch of DSH's native `uiWorkspace.startSession`. It caused the top New session button to stop responding. Native New session and its workspace dropdown are restored to stock DSH behavior. Workspace-tree right-click New session still creates directly in its selected folder; the lazy folder picker remains available for directory relocation features.
+
 ## [1.3.16] - 2026-12-20
 
 ### Fixed
