@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.12] - 2026-12-20
+
+### Fixed
+
+- Restored right-click workspace/folder New session to create immediately in the explicitly selected directory.
+- Let the native top New session button call `startSession()` without a workspace normally, so DSH's blank hero and native workspace dropdown still appear. Only calls with an explicit workspaceId are intercepted to ask for the concrete folder under that workspace.
+
 ## [1.3.11] - 2026-12-20
 
 ### Changed

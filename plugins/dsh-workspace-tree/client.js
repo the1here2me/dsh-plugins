@@ -941,7 +941,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           const detail = event?.detail ?? {}
           const action = detail.action
           const p = detail.payload ?? {}
-          if (action === 'new-session') { setPopover(null); setPicker({ kind: 'newSession', title: t('pickerTitleNewSession') }); return }
+          if (action === 'new-session') { setPopover(null); void createSession(p.path); return }
           if (action === 'new-folder') { setDialog({ kind: 'newFolder', parent: p.path, value: '' }); return }
           if (action === 'delete-folder') { void deleteFolder(p.path, false); return }
           if (action === 'open-folder') { void openFolder(p.path); return }
@@ -1756,7 +1756,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const t = ctx.locale.bind(NS)
         const originalStartSession = ctx.uiWorkspace.startSession
         const startSessionProxy = (workspaceId, options) => {
-          if (options?.prompt !== undefined) return originalStartSession.call(ctx.uiWorkspace, workspaceId, options)
+          if (typeof workspaceId !== 'string' || options?.prompt !== undefined) return originalStartSession.call(ctx.uiWorkspace, workspaceId, options)
           window.dispatchEvent(new CustomEvent('workspace-tree:new-session-request', { detail: { workspaceId: workspaceId ?? null } }))
         }
         ctx.uiWorkspace.startSession = startSessionProxy
