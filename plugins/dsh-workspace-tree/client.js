@@ -1735,8 +1735,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const menuAction = (id, labelKey, run, extra = {}) => ({ id, label: t(labelKey), run, ...extra })
         ctx.effect(() => ctx.contextMenus.register({
           id: 'workspaceTree.folder', target: 'workspaceTree.folder', order: 100,
-          resolve: target => {
-            const v = target.value
+          resolve: v => {
             const actions = [
               menuAction('new-session', 'newSession', () => dispatchMenu('new-session', v)),
               menuAction('new-folder', 'newFolder', () => dispatchMenu('new-folder', v)),
@@ -1753,8 +1752,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }))
         ctx.effect(() => ctx.contextMenus.register({
           id: 'workspaceTree.workspace', target: 'workspaceTree.workspace', order: 100,
-          resolve: target => {
-            const v = target.value
+          resolve: v => {
             return [
               menuAction('bind-folder', 'bindFolder', () => dispatchMenu('bind-folder', v)),
               menuAction('rename-workspace', 'renameWorkspace', () => dispatchMenu('rename-workspace', v), { separatorBefore: true }),
@@ -1766,8 +1764,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }))
         ctx.effect(() => ctx.contextMenus.register({
           id: 'workspaceTree.session', target: 'workspaceTree.session', order: 100,
-          resolve: target => {
-            const v = target.value
+          resolve: v => {
             return [
               menuAction('new-session', 'newSession', () => dispatchMenu('new-session', v)),
               menuAction('copy-session-id', 'copySessionId', () => dispatchMenu('copy-session-id', v)),

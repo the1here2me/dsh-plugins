@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2] - 2026-12-20
+
+### Fixed
+
+- Native context-menu contributions now consume the already-unwrapped target value. Previously they read `.value` a second time, causing a null access, the generic failure toast and no menu items.
+- Verified in DSH: workspace right-click opens the native menu with Add workspace, Rename workspace and Remove workspace; Rename opens the existing dialog; Escape closes it without changes.
+
 ## [1.3.1] - 2026-12-20
 
 ### Changed
