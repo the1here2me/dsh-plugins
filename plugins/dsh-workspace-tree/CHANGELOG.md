@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.22] - 2026-12-20
+
+### Fixed
+
+- Closing/minimizing the last visible session tab now persists an explicit `closedAll` preference in the plugin state under DSH_HOME, surviving DSH restarts even though the Web origin port changes each launch.
+- On startup the tab strip waits for that preference. When `closedAll` is true, DSH's automatically restored/created blank main view is dismissed with `clearMain()` and never added as a tab. No blank session window or tab is created by the plugin.
+- Any real pointer/keyboard input or an explicit workspace-tree open/new-session request clears the preference, so intentionally opening a session or using DSH's native New session afterwards works normally. Failed preference loads fail open without blocking normal tabs.
+
 ## [1.3.21] - 2026-12-20
 
 ### Changed

@@ -389,7 +389,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const rows = Object.values(byId)
       const activeRow = rows.find(row => (row.retainedBy?.mainView ?? 0) > 0)
       const activeId = activeRow?.id ?? activeRow?.sessionId ?? null
-      const [order, setOrder] = useState(() => activeId === null ? [] : [activeId])
+      const [order, setOrder] = useState([])
       const [minimized, setMinimized] = useState(() => new Set())
       const [menu, setMenu] = useState(null)
       const [restoreOpen, setRestoreOpen] = useState(false)
@@ -398,9 +398,44 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [rect, setRect] = useState(null)
       const [windowFocused, setWindowFocused] = useState(() => typeof document !== 'undefined' && document.hasFocus())
       const [composerFocused, setComposerFocused] = useState(composerHasFocus)
+      const [prefsLoaded, setPrefsLoaded] = useState(false)
       const barRef = useRef(null)
       const stripRef = useRef(null)
       const previousActive = useRef(null)
+      const closedAllRef = useRef(false)
+      const closedWriteRef = useRef(Promise.resolve())
+
+      const persistClosedAll = useCallback(closed => {
+        closedAllRef.current = closed
+        closedWriteRef.current = closedWriteRef.current.catch(() => {}).then(() => host.setTabsClosedAll?.(closed)).catch(error => {
+          console.error('[workspace-tree] save closed-tabs state failed', error)
+        })
+      }, [host])
+
+      useEffect(() => {
+        let alive = true
+        Promise.resolve(host.getTabsClosedAll?.()).then(value => {
+          if (!alive) return
+          closedAllRef.current = value === true
+          setPrefsLoaded(true)
+        }).catch(error => {
+          console.error('[workspace-tree] load closed-tabs state failed', error)
+          if (alive) setPrefsLoaded(true)
+        })
+        return () => { alive = false }
+      }, [host])
+
+      useEffect(() => {
+        const releaseOnUserInput = () => {
+          if (closedAllRef.current) persistClosedAll(false)
+        }
+        window.addEventListener('pointerdown', releaseOnUserInput, true)
+        window.addEventListener('keydown', releaseOnUserInput, true)
+        return () => {
+          window.removeEventListener('pointerdown', releaseOnUserInput, true)
+          window.removeEventListener('keydown', releaseOnUserInput, true)
+        }
+      }, [persistClosedAll])
 
       useEffect(() => {
         let frame = 0
@@ -427,7 +462,14 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }, [])
 
       useLayoutEffect(() => {
-        if (activeId === null) return
+        if (!prefsLoaded || activeId === null) return
+        if (closedAllRef.current) {
+          // DSH restores or creates a blank main view at startup. The user
+          // deliberately closed every tab earlier, so dismiss that automatic
+          // view instead of turning it into a fresh tab.
+          try { host.clearSession() } catch (error) { console.error('[workspace-tree] clear automatic startup view failed', error) }
+          return
+        }
         setOrder(prev => prev.includes(activeId) ? prev : [...prev, activeId])
         if (previousActive.current !== null && previousActive.current !== activeId) {
           setMinimized(prev => {
@@ -438,12 +480,14 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           })
         }
         previousActive.current = activeId
-      }, [activeId])
+      }, [activeId, prefsLoaded, host])
 
       useEffect(() => {
         const restoreRequested = event => {
           const id = event?.detail?.sessionId
+          persistClosedAll(false)
           if (typeof id !== 'string' || id.length === 0) return
+          setOrder(prev => prev.includes(id) ? prev : [...prev, id])
           setMinimized(prev => {
             if (!prev.has(id)) return prev
             const next = new Set(prev)
@@ -451,9 +495,14 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             return next
           })
         }
+        const newSessionRequested = () => persistClosedAll(false)
         window.addEventListener('workspace-tree:session-open-request', restoreRequested)
-        return () => window.removeEventListener('workspace-tree:session-open-request', restoreRequested)
-      }, [])
+        window.addEventListener('workspace-tree:session-new-request', newSessionRequested)
+        return () => {
+          window.removeEventListener('workspace-tree:session-open-request', restoreRequested)
+          window.removeEventListener('workspace-tree:session-new-request', newSessionRequested)
+        }
+      }, [persistClosedAll])
 
       useEffect(() => {
         const removeDeleted = event => {
@@ -468,6 +517,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           })
           if (id !== activeId) return
           const next = order.find(item => item !== id && !minimized.has(item) && byId[item] !== undefined)
+          if (next === undefined) persistClosedAll(true)
           // The deleted Agent can still be the current retained row for a tick.
           // Let DSH finish that removal, then leave the now-dead view.
           window.setTimeout(() => {
@@ -479,7 +529,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }
         window.addEventListener('workspace-tree:session-deleted', removeDeleted)
         return () => window.removeEventListener('workspace-tree:session-deleted', removeDeleted)
-      }, [activeId, order, minimized, byId, host])
+      }, [activeId, order, minimized, byId, host, persistClosedAll])
 
       useEffect(() => {
         if (rows.length === 0) return
@@ -677,6 +727,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const nextMinimized = new Set(minimized)
         nextMinimized.add(id)
         setMinimized(nextMinimized)
+        const hasVisible = order.some(candidate => candidate !== id && !nextMinimized.has(candidate) && byId[candidate] !== undefined)
+        if (!hasVisible) persistClosedAll(true)
         if (id !== activeId) return
         const index = order.indexOf(id)
         let next = null
@@ -1807,10 +1859,29 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             window.dispatchEvent(new CustomEvent('workspace-tree:session-open-request', { detail: { sessionId } }))
             ctx.uiWorkspace.openSession(sessionId)
           },
-          startSession: () => ctx.uiWorkspace.startSession(),
+          startSession: () => {
+            window.dispatchEvent(new CustomEvent('workspace-tree:session-new-request'))
+            ctx.uiWorkspace.startSession()
+          },
           clearSession: () => {
             if (typeof ctx.uiWorkspace.clearMain !== 'function') throw new Error('当前 DSH 版本不支持空白会话视图')
             ctx.uiWorkspace.clearMain()
+          },
+          getTabsClosedAll: async () => {
+            const response = await fetch(API + '/tabs', { credentials: 'same-origin', cache: 'no-store' })
+            const data = await response.json()
+            if (!response.ok || data?.ok !== true) throw new Error(data?.error || '读取页签状态失败')
+            return data.closedAll === true
+          },
+          setTabsClosedAll: async closed => {
+            const response = await fetch(API + '/tabs/closed-all', {
+              method: 'POST', credentials: 'same-origin', cache: 'no-store',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ closed: closed === true }),
+            })
+            const data = await response.json()
+            if (!response.ok || data?.ok !== true) throw new Error(data?.error || '保存页签状态失败')
+            return data.closedAll === true
           },
           getSnapshot: () => ctx.sessions.list.getSnapshot(),
           subscribe: listener => ctx.sessions.list.subscribe(listener),

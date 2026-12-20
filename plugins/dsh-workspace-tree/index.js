@@ -25,6 +25,7 @@ const DELETED_SESSIONS_FILE = 'deleted-sessions.json'
 const PENDING_WORKSPACES_FILE = 'pending-workspaces.json'
 const WORKSPACES_FILE = 'workspaces.json'
 const PENDING_RELOCATIONS_FILE = 'pending-relocations.json'
+const TABS_STATE_FILE = 'tabs-state.json'
 
 export function resolveHome(env = process.env) {
   const configured = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : ''
@@ -91,6 +92,23 @@ function writeIdSet(name, ids) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const temp = `${file}.${process.pid}.tmp`
   fs.writeFileSync(temp, JSON.stringify([...ids].sort(), null, 2) + '\n', 'utf8')
+  fs.renameSync(temp, file)
+}
+
+/** Durable user intent: every session tab was closed, so startup must not auto-open a blank one. */
+export function readTabsClosedAll() {
+  try {
+    return JSON.parse(fs.readFileSync(privateStateFile(TABS_STATE_FILE), 'utf8'))?.closedAll === true
+  } catch {
+    return false
+  }
+}
+
+export function writeTabsClosedAll(closed) {
+  const file = privateStateFile(TABS_STATE_FILE)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, JSON.stringify({ closedAll: closed === true }) + '\n', 'utf8')
   fs.renameSync(temp, file)
 }
 
@@ -753,6 +771,17 @@ export function apply(ctx) {
         sendJson(res, 200, { ok: true, workspaces: workspaceViews(ctx), missingDirectories: missingDirectories(workspaceViews(ctx), isDirectory), sessions })
         return
       }
+      if (method === 'GET' && sub === '/tabs') {
+        sendJson(res, 200, { ok: true, closedAll: readTabsClosedAll() })
+        return
+      }
+      if (method === 'POST' && sub === '/tabs/closed-all') {
+        const body = await readJsonBody(req)
+        if (typeof body.closed !== 'boolean') throw new Error('closed 必须是布尔值')
+        writeTabsClosedAll(body.closed)
+        sendJson(res, 200, { ok: true, closedAll: readTabsClosedAll() })
+        return
+      }
       if (method === 'GET' && sub === '/dir') {
         const target = path.resolve(url.searchParams.get('path') ?? '')
         requireProjectForPath(ctx, target)
@@ -852,4 +881,4 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler }))
 }
 
-export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache }
+export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache, readTabsClosedAll, writeTabsClosedAll }
