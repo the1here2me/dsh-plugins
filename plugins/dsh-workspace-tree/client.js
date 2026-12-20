@@ -47,6 +47,8 @@ window.__ModuleLoader__.load({
       noTargetWorkspace: '至少需要两个工作区才能更换所属工作区',
       pickerBlockedOpen: '该会话正在顶部页签中打开，请先关闭该页签，再登记离线更换目录。',
       pickerBlockedRunning: '该会话正在运行，请先停止后再更换目录。', pickerClose: '收起', pickerExpand: '展开',
+      pickerTitleNewSession: '选择新会话的工作目录',
+      pickerNewSessionHint: '从已绑定工作区的目录树中选择一个具体文件夹作为新会话的工作目录。',
       errorLoad: '读取工作区失败', busy: '正在处理…', sessions: '会话', addWorkspaceShort: '新增工作区', emptyDir: '（空目录）',
       workspaceFolderLabel: '工作区目录', refresh: '实时同步', openSessionAria: '打开会话',
       tabsAria: '已打开的会话', tabMinimize: '最小化（后台继续运行）', tabMoveLeft: '左移', tabMoveRight: '右移',
@@ -85,6 +87,8 @@ window.__ModuleLoader__.load({
       noTargetWorkspace: 'At least two workspaces are needed to change ownership',
       pickerBlockedOpen: 'This session is open in a top tab. Close the tab before queueing a directory change.',
       pickerBlockedRunning: 'This session is running. Stop it before changing its directory.', pickerClose: 'Collapse', pickerExpand: 'Expand',
+      pickerTitleNewSession: 'Choose the working directory for the new session',
+      pickerNewSessionHint: 'Choose a specific folder from the bound workspace tree as the new session working directory.',
       errorLoad: 'Failed to load workspaces', busy: 'Working…', sessions: 'sessions', addWorkspaceShort: 'Add workspace', emptyDir: '(empty folder)',
       workspaceFolderLabel: 'Workspace folder', refresh: 'Live sync', openSessionAria: 'Open session',
       tabsAria: 'Open sessions', tabMinimize: 'Minimize (keeps running in background)', tabMoveLeft: 'Move left', tabMoveRight: 'Move right',
@@ -937,7 +941,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           const detail = event?.detail ?? {}
           const action = detail.action
           const p = detail.payload ?? {}
-          if (action === 'new-session') { setPopover(null); void createSession(p.path); return }
+          if (action === 'new-session') { setPopover(null); setPicker({ kind: 'newSession', title: t('pickerTitleNewSession') }); return }
           if (action === 'new-folder') { setDialog({ kind: 'newFolder', parent: p.path, value: '' }); return }
           if (action === 'delete-folder') { void deleteFolder(p.path, false); return }
           if (action === 'open-folder') { void openFolder(p.path); return }
@@ -1463,8 +1467,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         setPicker(null)
         await runAction(async () => {
           if (current.kind === 'session') await api.relocateSession(current.sessionId, target)
-          else await api.relocateWorkspace(current.workspaceId, current.oldRoot, target)
-          notify(t('queuedOffline'), 'ok')
+          else if (current.kind === 'newSession') {
+            const result = await api.createSession(target)
+            try { host.openSession(result.sessionId) } catch (error) { notify(messageOf(error), 'error') }
+            return
+          } else await api.relocateWorkspace(current.workspaceId, current.oldRoot, target)
+          if (current.kind !== 'newSession') notify(t('queuedOffline'), 'ok')
         }, null)
       }
 
@@ -1719,7 +1727,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         picker === null ? null : h(DirectoryPicker, {
           roots: [...new Set((state.workspaces ?? []).flatMap(workspace => (workspace.directories ?? []).map(directory => directory.path)))],
           title: picker.title,
-          warning: picker.kind === 'session' ? t('pickerWarning') : t('pickerRelocateWarning'),
+          warning: picker.kind === 'session' ? t('pickerWarning') : picker.kind === 'newSession' ? t('pickerNewSessionHint') : t('pickerRelocateWarning'),
           t,
           onPick: target => void choosePicked(target),
           onClose: () => setPicker(null),

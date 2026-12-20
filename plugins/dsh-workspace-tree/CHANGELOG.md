@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.10] - 2026-12-20
+
+### Changed
+
+- The plugin's New session action now opens the lazy folder picker instead of immediately creating a session in the right-clicked folder. Choose any specific folder from all bound workspace trees; only the confirmed folder is sent to `/session/create` and opened.
+
 ## [1.3.9] - 2026-12-20
 
 ### Fixed
