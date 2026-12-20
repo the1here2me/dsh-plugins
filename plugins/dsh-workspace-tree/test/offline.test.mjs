@@ -134,6 +134,11 @@ try {
   const artifact = path.join(sessionDir, 'session.v4.jsonl.zstd')
   fs.writeFileSync(artifact, 'fake persisted session', 'utf8')
   fs.writeFileSync(path.join(sessionDir, 'other-generation'), 'x', 'utf8')
+  const projectionDir = path.join(sandbox, 'storages', 'session_projcache', 'sessions')
+  fs.mkdirSync(projectionDir, { recursive: true })
+  const projectionFile = path.join(projectionDir, 'session-delete-me.json')
+  fs.writeFileSync(projectionFile, '{"record":"cached metadata"}', 'utf8')
+  fs.writeFileSync(path.join(projectionDir, 'session-keep.json'), '{"record":"unrelated"}', 'utf8')
   let detached = null
   const liveProjects = [{ id: 'w1', path: root, title: 'Demo', sessionIds: ['session-delete-me'], async detachSession(id) { detached = id } }]
   let summaryState = { running: false, agentAvailable: false }
@@ -148,11 +153,16 @@ try {
   await assert.rejects(() => deleteSessionById(ctx, 'session-delete-me'), /正在运行/)
   assert.equal(fs.existsSync(artifact), true)
   summaryState = { running: false, agentAvailable: true }
-  assert.deepEqual(await deleteSessionById(ctx, 'session-delete-me'), { deleted: 'session-delete-me' })
+  assert.deepEqual(await deleteSessionById(ctx, 'session-delete-me'), { deleted: 'session-delete-me', projectionCacheRemoved: true })
   assert.equal(fs.existsSync(sessionDir), false)
+  assert.equal(fs.existsSync(projectionFile), false, 'projection cache of the deleted session is removed')
+  assert.equal(fs.existsSync(path.join(projectionDir, 'session-keep.json')), true, 'other sessions keep their cache')
+  assert.equal(__testing.removeSessionProjectionCache('../session-keep'), false)
   assert.equal(detached, 'session-delete-me')
   assert.equal(__testing.readDeletedSessionIds().has('session-delete-me'), true)
+  fs.writeFileSync(projectionFile, '{"record":"rewritten by live ghost"}', 'utf8')
   assert.deepEqual(await __testing.sessionViews(ctx), [], 'in-memory ghost stays hidden from the tree')
+  assert.equal(fs.existsSync(projectionFile), false, 'a live ghost cache rewritten after deletion is cleared again on refresh')
   // After a Host restart the live ghost is gone; the now-unobserved tombstone is pruned.
   const listBeforePrune = async () => ({ items: [] })
   ctx.get = key => key === 'sessionController' ? { list: listBeforePrune } : undefined
@@ -251,7 +261,7 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.3.19')
+  assert.equal(manifest.version, '1.3.20')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
@@ -273,13 +283,16 @@ try {
   assert.match(clientSource, /String\(ctx\.uiWorkspace\.startSession\)\.includes\('startSessionProxy'\)/)
   assert.match(clientSource, /menuAction\('copy-directory-path', 'copyDirectoryPath'/)
   assert.match(clientSource, /await writeClipboard\(directoryPath\)/)
+  assert.match(clientSource, /\.wt-tab\{[^\n]*background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 6%,var\(--dsw-alias-bg-base\)\)/)
+  assert.match(clientSource, /\.wt-tab-active,\.wt-tab-active:hover\{[^\n]*background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 13%,var\(--dsw-alias-bg-base\)\)/)
+  assert.match(fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8'), /removeSessionProjectionCache\(sessionId\)/)
   assert.match(clientSource, /const showPopover = useCallback\(\(event, path, title, pinned = false, workspaceId = null\) => \{\s*if \(nativeMenuOpenRef\.current\) return/)
   assert.match(clientSource, /action === 'new-session'\) \{ setPopover\(null\); void createSession\(p\.path\)/)
   assert.match(clientSource, /if \(nativeMenuOpenRef\.current\) return/)
   assert.match(clientSource, /\.wt-popover-suppressed\{z-index:1099;pointer-events:none\}/)
   assert.match(clientSource, /--dsw-menu-surface-fill/)
   assert.match(clientSource, /--dsw-elevation-prominent/)
-  assert.match(clientSource, /background:var\(--dsw-alias-markdown-tag\)/)
+  assert.match(clientSource, /\.wt-tab-active[^\n]*background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 13%,var\(--dsw-alias-bg-base\)\)/)
   const { matchesRelocatedRoot, planRootRelocation, planSessionRelocation, rebasePath, isWithin, missingDirectories, sessionsBoundToWorkspace } = await import('../relocate.js')
   const oldRoot = 'D:\\Work\\A'
   const newRoot = 'E:\\Work\\A'

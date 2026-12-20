@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.20] - 2026-12-20
+
+### Fixed
+
+- Deleting a session now also removes its DSH projection-cache JSON under `storages/session_projcache/sessions`. A live in-memory ghost can rewrite this cache; the workspace tree clears it again on plugin apply and each listing refresh while the deletion tombstone exists. Tombstones are still pruned once DSH no longer lists the session.
+- Directory context-menu Copy full path is unchanged.
+
+### Changed
+
+- Slightly deepen the top session-tab backgrounds with theme-aware color mixing: inactive tabs use 6% of the primary label color over the base background, active tabs 13%.
+
 ## [1.3.19] - 2026-12-20
 
 ### Added

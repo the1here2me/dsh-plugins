@@ -110,6 +110,20 @@ function writeDeletedSessionIds(ids) {
   writeIdSet(DELETED_SESSIONS_FILE, ids)
 }
 
+/** Remove only the matching DSH projection-cache file; never accept a path or traversal id. */
+export function removeSessionProjectionCache(sessionId) {
+  if (typeof sessionId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(sessionId)) return false
+  const file = path.join(resolveHome(), 'storages', 'session_projcache', 'sessions', `${sessionId}.json`)
+  try {
+    if (!fs.lstatSync(file).isFile()) return false
+    fs.unlinkSync(file)
+    return true
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false
+    return false
+  }
+}
+
 /** Named workspaces whose folder binding has not been chosen yet. */
 export function readPendingWorkspaces() {
   try {
@@ -290,6 +304,9 @@ async function sessionViews(ctx) {
   const present = new Set(items.map(session => session.sessionId))
   let pruned = false
   for (const id of [...deleted]) {
+    // DSH keeps a projection cache after its durable JSONL has been removed.
+    // A tombstoned live ghost may rewrite it, so clear it on every refresh.
+    removeSessionProjectionCache(id)
     if (!present.has(id)) {
       deleted.delete(id)
       pruned = true
@@ -617,6 +634,7 @@ export async function deleteSessionById(ctx, sessionId) {
   if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('会话存储目录不在当前 DSH 会话根下，已取消删除')
   if (!fs.existsSync(sessionDir)) throw new Error('会话存储目录不存在')
   fs.rmSync(sessionDir, { recursive: true, force: true })
+  const projectionCacheRemoved = removeSessionProjectionCache(sessionId)
   // An idle live Agent can still be referenced by DSH until the Host restarts.
   // Its durable log is already gone; hide that in-memory ghost immediately and
   // keep the tombstone until the next listing no longer observes the id.
@@ -640,7 +658,7 @@ export async function deleteSessionById(ctx, sessionId) {
   } catch (error) {
     warn(ctx, '会话文件已删除，但清理工作区会话引用失败：', errorMessage(error))
   }
-  return { deleted: sessionId }
+  return { deleted: sessionId, projectionCacheRemoved }
 }
 
 /**
@@ -722,6 +740,7 @@ async function cleanupOrphanRegistrations(ctx) {
 }
 
 export function apply(ctx) {
+  for (const id of readDeletedSessionIds()) removeSessionProjectionCache(id)
   void cleanupOrphanRegistrations(ctx)
   async function handler(req, res) {
     try {
@@ -833,4 +852,4 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler }))
 }
 
-export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds }
+export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache }
