@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.21] - 2026-12-20
+
+### Changed
+
+- Session tabs now distinguish focus precisely: unselected tabs are transparent; hover and an active tab without window/input focus use a light 8% gray tint; only the selected tab with both the DSH window focused and the native composer focused uses a translucent 14% theme-blue background.
+- Composer focus tracking covers native textarea and contenteditable editors, excludes this plugin's own controls, and follows window focus/blur, document focus changes, and visibility changes with listener cleanup.
+
 ## [1.3.20] - 2026-12-20
 
 ### Fixed

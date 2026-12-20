@@ -227,9 +227,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 .wt-tabs *{box-sizing:border-box}
 .wt-tabs-strip{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .wt-tabs-strip::-webkit-scrollbar{display:none}
- .wt-tab{position:relative;display:flex;align-items:center;gap:5px;flex:0 1 180px;width:180px;min-width:80px;max-width:170px;height:28px;padding:0 28px 0 10px;border:0;border-radius:var(--dsw-radius-sm);background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer}
-.wt-tab:hover{background:var(--dsw-alias-interactive-bg-hover)}
-.wt-tab-active,.wt-tab-active:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-label-primary) 13%,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-primary)}
+.wt-tab{position:relative;display:flex;align-items:center;gap:5px;flex:0 1 180px;width:180px;min-width:80px;max-width:170px;height:28px;padding:0 28px 0 10px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer}
+.wt-tab:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-base))}
+.wt-tab-active,.wt-tab-active:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-primary)}
+.wt-tab-active.wt-tab-active-input,.wt-tab-active.wt-tab-active-input:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);color:var(--dsw-alias-label-primary)}
 .wt-tab:focus-visible,.wt-tab-x:focus-visible,.wt-tabs-more:focus-visible,.wt-tab-restore-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .wt-tab-title{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.4}
 .wt-tab-mode{display:inline-block;flex:none;height:auto;padding:0 2px;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;font-weight:400;letter-spacing:0;white-space:nowrap}
@@ -358,6 +359,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       return h('span', { 'data-wt-tab-anchor': '', style: { display: 'none' } })
     }
 
+    function composerHasFocus() {
+      if (typeof document === 'undefined' || !document.hasFocus()) return false
+      const el = document.activeElement
+      if (el === null || el === undefined || el === document.body) return false
+      if (el.closest?.('.wt-root,.wt-tabs,.wt-tabs-restore,.wt-popover,.wt-menu')) return false
+      if (el.tagName === 'TEXTAREA') return el.disabled !== true && el.readOnly !== true
+      return el.isContentEditable === true && el.getAttribute('aria-disabled') !== 'true'
+    }
+
     /**
      * In-memory open-session tabs. This component lives in `shell.overlay`, so
      * blank/new-session transitions never unmount its order/minimized state.
@@ -386,9 +396,35 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [restorePos, setRestorePos] = useState({ left: 0, top: 0 })
       const [overflowIds, setOverflowIds] = useState([])
       const [rect, setRect] = useState(null)
+      const [windowFocused, setWindowFocused] = useState(() => typeof document !== 'undefined' && document.hasFocus())
+      const [composerFocused, setComposerFocused] = useState(composerHasFocus)
       const barRef = useRef(null)
       const stripRef = useRef(null)
       const previousActive = useRef(null)
+
+      useEffect(() => {
+        let frame = 0
+        const syncComposer = () => {
+          cancelAnimationFrame(frame)
+          frame = requestAnimationFrame(() => setComposerFocused(composerHasFocus()))
+        }
+        const onWindowFocus = () => { setWindowFocused(true); syncComposer() }
+        const onWindowBlur = () => { setWindowFocused(false); setComposerFocused(false) }
+        const onVisibility = () => { if (document.visibilityState === 'hidden') onWindowBlur() }
+        window.addEventListener('focus', onWindowFocus)
+        window.addEventListener('blur', onWindowBlur)
+        document.addEventListener('focusin', syncComposer)
+        document.addEventListener('focusout', syncComposer)
+        document.addEventListener('visibilitychange', onVisibility)
+        return () => {
+          cancelAnimationFrame(frame)
+          window.removeEventListener('focus', onWindowFocus)
+          window.removeEventListener('blur', onWindowBlur)
+          document.removeEventListener('focusin', syncComposer)
+          document.removeEventListener('focusout', syncComposer)
+          document.removeEventListener('visibilitychange', onVisibility)
+        }
+      }, [])
 
       useLayoutEffect(() => {
         if (activeId === null) return
@@ -735,10 +771,11 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             const title = titleOf(row)
             const mode = modeInfo(row.projectionValues?.agentPreset ?? row.agentPreset)
             const active = id === activeId
+            const inputActive = active && windowFocused && composerFocused
             return h('div', {
               key: 'wt-tab:' + id, role: 'tab', tabIndex: 0, 'aria-selected': active,
               'data-wt-tab-id': id, 'data-wt-tab-active': active ? 'true' : undefined,
-              className: 'wt-tab' + (active ? ' wt-tab-active' : ''), title: `${title} (${mode.title})`,
+              className: 'wt-tab' + (active ? ' wt-tab-active' : '') + (inputActive ? ' wt-tab-active-input' : ''), title: `${title} (${mode.title})`,
               onClick: () => { setMenu(null); setRestoreOpen(false); switchTab(id) },
               onKeyDown: event => {
                 if (event.target !== event.currentTarget) return
