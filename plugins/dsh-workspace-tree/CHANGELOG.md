@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.3] - 2026-12-20
+
+### Fixed
+
+- Lowered the session-count hover popover from z-index 9990 to 1090, below DSH's native menu portal at 1100, so right-click menus opened from the popover are no longer covered. The overflow restore popover was lowered from 10010 to 1080 for the same interaction.
+
 ## [1.3.2] - 2026-12-20
 
 ### Fixed
