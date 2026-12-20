@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1] - 2026-12-20
+
+### Changed
+
+- Workspace, bound-root and session right-click actions now open DSH's shared native context menu through `ctx.contextMenus` custom target kinds and registered contributions. The custom `.wt-menu` popup is no longer opened for these interactions.
+- Native menu owns styling, icon spacing, danger treatment, separators, keyboard navigation, outside-click/Escape dismissal and viewport positioning. Existing action handlers stay in the page through an internal action event bridge.
+
 ## [1.3.0] - 2026-12-20
 
 ### Added

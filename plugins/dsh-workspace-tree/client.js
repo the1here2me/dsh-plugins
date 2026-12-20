@@ -901,6 +901,39 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         if (hideTimer.current !== null) clearTimeout(hideTimer.current)
         if (refreshResetTimer.current !== null) clearTimeout(refreshResetTimer.current)
       }, [])
+      useEffect(() => {
+        const onNativeMenuAction = event => {
+          const detail = event?.detail ?? {}
+          const action = detail.action
+          const p = detail.payload ?? {}
+          if (action === 'new-session') { setPopover(null); void createSession(p.path); return }
+          if (action === 'new-folder') { setDialog({ kind: 'newFolder', parent: p.path, value: '' }); return }
+          if (action === 'delete-folder') { void deleteFolder(p.path, false); return }
+          if (action === 'open-folder') { void openFolder(p.path); return }
+          if (action === 'change-workspace') {
+            const target = (state.workspaces ?? []).find(workspace => workspace.id !== p.binding?.workspaceId)
+            if (target === undefined) notify(t('noTargetWorkspace'), 'error')
+            else setDialog({ kind: 'moveWorkspace', fromId: p.binding.workspaceId, path: p.path, value: target.id })
+            return
+          }
+          if (action === 'relocate-directory') { setPicker({ kind: 'relocate', workspaceId: p.binding.workspaceId, oldRoot: p.path, title: t('pickerTitleRelocate') }); return }
+          if (action === 'unbind-directory') { void unbindDirectory(p.binding.workspaceId, p.path); return }
+          if (action === 'bind-folder') { void bindPendingWorkspace({ id: p.id, title: p.title }); return }
+          if (action === 'rename-workspace') { setDialog({ kind: 'renameWorkspace', id: p.id, value: p.title }); return }
+          if (action === 'purge-workspace') { void purgeWorkspace({ id: p.id, title: p.title, directories: p.directories ?? [] }); return }
+          if (action === 'remove-workspace') { void removeWorkspace({ id: p.id, title: p.title, directories: p.directories ?? [] }); return }
+          if (action === 'copy-session-id') { void copySessionId(p.id); return }
+          if (action === 'change-session-directory') {
+            const listed = (state.sessions ?? []).find(session => session.id === p.id)
+            if (listed !== undefined) startSessionRelocation(listed)
+            return
+          }
+          if (action === 'toggle-archive-session') { void toggleArchiveSession({ id: p.id, archived: p.archived === true }); return }
+          if (action === 'delete-session') { void deleteSession(p.id) }
+        }
+        window.addEventListener('workspace-tree:menu-action', onNativeMenuAction)
+        return () => window.removeEventListener('workspace-tree:menu-action', onNativeMenuAction)
+      })
       // The host sidebar is itself scrollable. Constrain our root to the space
       // left below the native navigation so only .wt-scroll handles wheel input.
       useLayoutEffect(() => {
@@ -1368,23 +1401,22 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
-        setPopover(current => current === null ? null : { ...current, pinned: true })
         const binding = bindingForPath(path)
-        setMenu({ type: 'folder', x: event.clientX, y: event.clientY, path, title, isRoot: binding !== null, binding })
+        const missing = (state.missingDirectories ?? []).some(entry => normPath(entry.path) === normPath(path))
+        host.openMenu({ kind: 'workspaceTree.folder', value: { path, title, isRoot: binding !== null, binding, missing } }, { x: event.clientX, y: event.clientY })
       }
       function openWorkspaceMenu(event, project) {
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
-        setPopover(current => current === null ? null : { ...current, pinned: true })
-        setMenu({ type: 'workspace', x: event.clientX, y: event.clientY, title: project.title, projectId: project.id, directories: project.directories ?? [] })
+        host.openMenu({ kind: 'workspaceTree.workspace', value: { id: project.id, title: project.title, directories: project.directories ?? [], abnormal: (state.missingDirectories ?? []).some(entry => entry.workspaceId === project.id) } }, { x: event.clientX, y: event.clientY })
       }
       function openSessionMenu(event, folderPath, folderTitle, session) {
         event.preventDefault()
         event.stopPropagation()
         clearHideTimer()
-        setPopover(current => current === null ? null : { ...current, pinned: true })
-        setMenu({ type: 'session', x: event.clientX, y: event.clientY, path: folderPath, title: folderTitle, sessionId: session.id, archived: session.archived === true })
+        const listed = (state.sessions ?? []).find(item => item.id === session.id) ?? session
+        host.openMenu({ kind: 'workspaceTree.session', value: { id: session.id, path: folderPath, title: folderTitle, archived: session.archived === true, running: listed.running === true } }, { x: event.clientX, y: event.clientY })
       }
       function startSessionRelocation(session) {
         if (session.running === true) { notify(t('pickerBlockedRunning'), 'error'); return }
@@ -1669,12 +1701,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
     }
 
     return {
-      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight'],
+      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight', 'contextMenus'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
         const host = {
           t,
+          openMenu: (target, point) => ctx.contextMenus.open(target, point),
           pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
           openSession: sessionId => {
             window.dispatchEvent(new CustomEvent('workspace-tree:session-open-request', { detail: { sessionId } }))
@@ -1698,6 +1731,52 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             ctx.sidebarRight.openResourceIn(sessionId, address, { destination: 'sidebar' })
           },
         }
+        const dispatchMenu = (action, payload) => window.dispatchEvent(new CustomEvent('workspace-tree:menu-action', { detail: { action, payload } }))
+        const menuAction = (id, labelKey, run, extra = {}) => ({ id, label: t(labelKey), run, ...extra })
+        ctx.effect(() => ctx.contextMenus.register({
+          id: 'workspaceTree.folder', target: 'workspaceTree.folder', order: 100,
+          resolve: target => {
+            const v = target.value
+            const actions = [
+              menuAction('new-session', 'newSession', () => dispatchMenu('new-session', v)),
+              menuAction('new-folder', 'newFolder', () => dispatchMenu('new-folder', v)),
+            ]
+            if (!v.isRoot) actions.push(menuAction('delete-folder', 'deleteFolder', () => dispatchMenu('delete-folder', v), { danger: true }))
+            actions.push(menuAction('open-folder', 'openFolder', () => dispatchMenu('open-folder', v), { separatorBefore: true }))
+            if (v.binding) {
+              actions.push(menuAction('change-workspace', 'changeWorkspace', () => dispatchMenu('change-workspace', v), { separatorBefore: true }))
+              if (v.missing) actions.push(menuAction('relocate-directory', 'relocateDirectory', () => dispatchMenu('relocate-directory', v)))
+              actions.push(menuAction('unbind-directory', 'unbindDirectory', () => dispatchMenu('unbind-directory', v), { danger: true }))
+            }
+            return actions
+          },
+        }))
+        ctx.effect(() => ctx.contextMenus.register({
+          id: 'workspaceTree.workspace', target: 'workspaceTree.workspace', order: 100,
+          resolve: target => {
+            const v = target.value
+            return [
+              menuAction('bind-folder', 'bindFolder', () => dispatchMenu('bind-folder', v)),
+              menuAction('rename-workspace', 'renameWorkspace', () => dispatchMenu('rename-workspace', v), { separatorBefore: true }),
+              v.abnormal
+                ? menuAction('purge-workspace', 'purgeWorkspace', () => dispatchMenu('purge-workspace', v), { danger: true })
+                : menuAction('remove-workspace', 'removeWorkspace', () => dispatchMenu('remove-workspace', v), { danger: true }),
+            ]
+          },
+        }))
+        ctx.effect(() => ctx.contextMenus.register({
+          id: 'workspaceTree.session', target: 'workspaceTree.session', order: 100,
+          resolve: target => {
+            const v = target.value
+            return [
+              menuAction('new-session', 'newSession', () => dispatchMenu('new-session', v)),
+              menuAction('copy-session-id', 'copySessionId', () => dispatchMenu('copy-session-id', v)),
+              menuAction('change-session-directory', 'changeSessionDirectory', () => dispatchMenu('change-session-directory', v)),
+              menuAction(v.archived ? 'unarchive-session' : 'archive-session', v.archived ? 'unarchiveSession' : 'archiveSession', () => dispatchMenu('toggle-archive-session', v)),
+              menuAction('delete-session', 'deleteSession', () => dispatchMenu('delete-session', v), { danger: true, separatorBefore: true }),
+            ]
+          },
+        }))
         ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
           // Shipped WorkspaceBrowser occupies this single slot at the default
           // priority 0. Lower priority wins, so -1 intentionally shadows it.
