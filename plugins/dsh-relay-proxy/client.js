@@ -44,6 +44,10 @@ window.__ModuleLoader__.load({
       disabled: '当前未启用：官网地址和 API 地址均为空。',
       active: '当前已启用，匹配的 provider 数量：',
       unmatched: '已保存，但当前没有 provider 的 baseURL 与 API 地址匹配，因此不会处理任何路由。',
+      localActive: '本地服务模式：正在处理指向本地端口的 provider 数量：',
+      localStopped: '有 provider 指向本地端口，但本地服务未运行；请启动服务或恢复上游地址。',
+      directActive: '直连兼容模式：匹配 API 地址的 provider 数量：',
+      noRoute: '未匹配任何处理路径：请启动本地服务并把模型请求地址改为本地，或把 provider 的 baseURL 设置为 API 地址。',
       saveError: '保存失败',
     }
 
@@ -79,6 +83,10 @@ window.__ModuleLoader__.load({
       disabled: 'Currently disabled: both address fields are empty.',
       active: 'Currently active. Matching providers: ',
       unmatched: 'Saved, but no provider baseURL currently matches the API address, so no route will be processed.',
+      localActive: 'Local service mode. Providers pointing at the local relay: ',
+      localStopped: 'A provider points at the local port, but the local service is not running. Start it or restore the upstream address.',
+      directActive: 'Direct compatibility mode. Providers matching the API address: ',
+      noRoute: 'No processing route matched. Start the local service and point the model request address at it, or set the provider baseURL to the API address.',
       saveError: 'Save failed',
     }
 
@@ -140,6 +148,7 @@ window.__ModuleLoader__.load({
       const [savedWebsite, setSavedWebsite] = useState('')
       const [savedApi, setSavedApi] = useState('')
       const [matchedProviders, setMatchedProviders] = useState(null)
+      const [localProviders, setLocalProviders] = useState(0)
       const [service, setService] = useState(null)
       const [serviceBusy, setServiceBusy] = useState('')
       const [loading, setLoading] = useState(true)
@@ -157,6 +166,7 @@ window.__ModuleLoader__.load({
         setSavedWebsite(nextWebsite)
         setSavedApi(nextApi)
         setMatchedProviders(typeof data.matchedProviders === 'number' ? data.matchedProviders : null)
+        setLocalProviders(typeof data.localProviders === 'number' ? data.localProviders : 0)
         setService(data.service ?? null)
       }, [])
 
@@ -177,7 +187,7 @@ window.__ModuleLoader__.load({
         mounted.current = true
         void load()
         const timer = setInterval(async () => {
-          try { const data = await request('/state'); if (mounted.current) setService(data.service ?? null) } catch { /* keep last known state */ }
+          try { const data = await request('/state'); if (mounted.current) { setService(data.service ?? null); setLocalProviders(typeof data.localProviders === 'number' ? data.localProviders : 0) } } catch { /* keep last known state */ }
         }, 1500)
         return () => { mounted.current = false; clearInterval(timer) }
       }, [load])
@@ -237,11 +247,15 @@ window.__ModuleLoader__.load({
       }
 
       const enabled = savedWebsite.length > 0 || savedApi.length > 0
+      const serviceRunning = service?.running === true
       const statusText = !enabled
         ? t('disabled')
-        : matchedProviders === 0
-          ? t('unmatched')
-          : t('active') + String(matchedProviders ?? 0)
+        : localProviders > 0
+          ? serviceRunning ? t('localActive') + String(localProviders) : t('localStopped')
+          : (matchedProviders ?? 0) > 0
+            ? t('directActive') + String(matchedProviders)
+            : t('noRoute')
+      const routeActive = enabled && (localProviders > 0 ? serviceRunning : (matchedProviders ?? 0) > 0)
 
       const field = (key, labelKey, value, setValue, placeholderKey) => h('div', { className: 'rp-field', key },
         h('label', { className: 'rp-label', htmlFor: `rp-${key}-url` }, t(labelKey)),
@@ -268,7 +282,7 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'rp-btn', disabled: busy || (website.length === 0 && api.length === 0), onClick: () => { setWebsite(''); setApi(''); clearFeedback() } }, t('clear'))),
           saveError !== null ? h('p', { className: 'rp-status rp-status-error', role: 'alert' }, `${t('saveError')}：${saveError}`) : null,
           notice !== null ? h('p', { className: 'rp-status rp-status-active', role: 'status' }, notice) : null),
-        h('p', { className: `rp-status${enabled && matchedProviders !== 0 ? ' rp-status-active' : enabled ? ' rp-status-warn' : ''}`, role: 'status' }, statusText),
+        h('p', { className: `rp-status${routeActive ? ' rp-status-active' : enabled ? ' rp-status-warn' : ''}`, role: 'status' }, statusText),
         h('div', { className: 'rp-card' },
           h('h3', { className: 'rp-service-title' }, t('serviceTitle')),
           h('p', { className: 'rp-helper' }, t('serviceHint')),

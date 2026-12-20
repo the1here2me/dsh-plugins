@@ -21,7 +21,7 @@ const usage = read('usage.js')
 
 // Public package identity and files: generic name, no shipped endpoint literals.
 assert.equal(pkg.name, 'dsh-relay-proxy')
-assert.equal(pkg.version, '2.0.0')
+assert.equal(pkg.version, '2.0.1')
 assert.equal(pkg.license, 'MIT')
 assert.equal(pkg.repository.directory, 'plugins/dsh-relay-proxy')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
@@ -117,6 +117,7 @@ const settings = {
             models: [{ id: 'relay-model', contextWindow: 900_000 }],
           },
           'another-alias-on-api': { baseURL: HTTPS + 'api.example.test/relay' },
+          'configured-on-local-relay': { baseURL: 'http:' + '//127.0.0.1:18900' },
           'configured-on-official-www': { baseURL: HTTPS + 'www.example.test' },
           'same-host-other-port': { baseURL: HTTPS + 'api.example.test:8443/v1' },
           'same-host-other-scheme': { baseURL: HTTP + 'api.example.test/v1' },
@@ -132,6 +133,7 @@ assert.ok(!recognized.has('configured-on-official-www'), 'official address never
 assert.ok(!recognized.has('same-host-other-port'))
 assert.ok(!recognized.has('same-host-other-scheme'))
 assert.equal(configuredRelayProviders(settings, websiteAddress).has('configured-on-official-www'), true, 'matching is literal to whatever the user put in API address')
+assert.deepEqual([...configuredRelayProviders(settings, 'http:' + '//127.0.0.1:18900')], ['configured-on-local-relay'], 'local service mode selects providers pointing at the loopback relay')
 assert.equal(configuredRelayProviders(settings, '').size, 0, 'empty API address disables middleware')
 assert.equal(configuredRelayProviders(settings, '   ').size, 0)
 assert.equal(configuredRelayProviders(settings, 'not a URL').size, 0)

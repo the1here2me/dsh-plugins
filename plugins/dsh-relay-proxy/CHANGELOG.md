@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.1] - 2026-12-20
+
+### Fixed
+
+- Settings status now distinguishes **local service mode** from the legacy direct mode. It counts providers whose `baseURL` points at the loopback relay and shows active only when the service is running.
+- A local-service route is no longer reported as "no provider matches API address"; that message is reserved for a genuinely unmatched route.
+- The API address remains the upstream target only. DSH/pi-ai cache-hit statistics need no extra endpoint filter because the HTTP relay normalizes usage before it reaches DSH; other providers contribute already-correct usage.
+
 ## [2.0.0] - 2026-12-20
 
 ### Added

@@ -79,6 +79,7 @@ export function apply(ctx, config) {
   })
   const enabled = () => typeof fieldValue(config?.serviceEnabled) === 'boolean' ? fieldValue(config.serviceEnabled) : savedEnabled
   const providerCount = url => configuredRelayProviders(ctx.get('settings'), url).size
+  const localProviderCount = () => providerCount(PORT_URL)
 
   let child = null
   let ready = false
@@ -191,7 +192,7 @@ export function apply(ctx, config) {
         const method = (req.method ?? 'GET').toUpperCase()
         if (method === 'GET' && (sub === '' || sub === '/state')) {
           const values = current()
-          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl), service: serviceState() })
+          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl), localProviders: localProviderCount(), service: serviceState() })
           return
         }
         if (method === 'POST' && sub === '/settings') {
@@ -205,7 +206,7 @@ export function apply(ctx, config) {
             await stopService()
             if (endpointKey(values.apiUrl) !== null) await startService()
           }
-          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl), service: serviceState() })
+          sendJson(res, 200, { ok: true, ...values, matchedProviders: providerCount(values.apiUrl), localProviders: localProviderCount(), service: serviceState() })
           return
         }
         if (method === 'POST' && sub === '/service/start') {
