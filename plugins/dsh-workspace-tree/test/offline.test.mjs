@@ -265,7 +265,7 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.4.0')
+  assert.equal(manifest.version, '1.4.3')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
@@ -311,7 +311,7 @@ try {
   assert.match(clientSource, /className: 'wt-picker-check' \+ \(current \? ' wt-picker-check-disabled' : ''\)/)
   assert.match(clientSource, /type: 'checkbox', checked: selected === parent, disabled: current,[^\n]*onChange: \(\) => \{ if \(!current\) setSelected\(parent\) \}/)
   assert.match(clientSource, /type: 'checkbox', checked: selected === path, disabled: current,[^\n]*onChange: \(\) => \{ if \(!current\) setSelected\(path\) \}/)
-  assert.match(clientSource, /setPicker\(\{ kind: 'session', sessionId: session\.id, currentDirectory: sessionDirectory\(session\) \?\? '', title: t\('pickerTitleChange'\) \}\)/)
+  assert.match(clientSource, /function startSessionRelocation\(session\) \{[\s\S]*?setPicker\(\{ kind: 'session', sessionId: session\.id, currentDirectory: sessionDirectory\(session\) \?\? '', title: t\('pickerTitleChange'\) \}\)/)
   assert.match(clientSource, /currentDirectory: picker\.currentDirectory \?\? ''/)
   assert.match(clientSource, /\.wt-picker-check-box\{[^}]*box-sizing:border-box;[^}]*border-radius:4px;[^}]*color:var\(--dsw-alias-bg-base\)/)
   assert.match(clientSource, /\.wt-picker-check input:checked\+\.wt-picker-check-box\{border-color:var\(--dsw-alias-label-primary\);background:var\(--dsw-alias-label-primary\)\}/)
@@ -345,11 +345,27 @@ try {
   assert.equal(__testing.readTabsClosedAll(), true, 'closed-all survives a fresh read (Host restart)')
   __testing.writeTabsClosedAll(false)
   assert.equal(__testing.readTabsClosedAll(), false)
+  __testing.writeTabsState({ order: ['s-1', 's-2', 's-1', '', 's-3'], minimized: ['s-2', 's-2'] })
+  assert.deepEqual(__testing.readTabsState(), { closedAll: false, order: ['s-1', 's-2', 's-3'], minimized: ['s-2'] })
+  __testing.writeTabsState({ order: ['s-2', 's-1'], minimized: [] })
+  assert.equal(__testing.readTabsClosedAll(), false)
+  assert.deepEqual(__testing.readTabsState().order, ['s-2', 's-1'], 'tab layout persists without losing closed-all')
+  __testing.writeTabsClosedAll(true)
+  assert.deepEqual(__testing.readTabsState(), { closedAll: true, order: ['s-2', 's-1'], minimized: [] }, 'closed-all update keeps saved tab layout')
+  assert.match(hostSource, /sub === '\/tabs\/state'[\s\S]*?writeTabsState\(body\)/)
   assert.match(clientSource, /workspace-tree:session-new-request/)
   assert.match(clientSource, /getTabsClosedAll: async \(\) =>/)
   assert.match(clientSource, /setTabsClosedAll: async closed =>/)
   assert.match(clientSource, /if \(!prefsLoaded \|\| activeId === null\) return/)
   assert.match(clientSource, /if \(closedAllRef\.current\)[\s\S]*?host\.clearSession\(\)/)
+  assert.match(clientSource, /if \(closedAllRef\.current\) pendingReleaseRef\.current = true/)
+  assert.match(clientSource, /if \(pendingReleaseRef\.current\) \{[\s\S]*?pendingReleaseRef\.current = false[\s\S]*?persistClosedAll\(false\)[\s\S]*?\} else \{[\s\S]*?host\.clearSession\(\)/)
+  assert.doesNotMatch(clientSource, /if \(closedAllRef\.current\) persistClosedAll\(false\)/)
+  assert.match(clientSource, /host\.getTabsState\(\)/)
+  assert.match(clientSource, /host\.setTabsState\?\.\(snapshot\)/)
+  assert.match(clientSource, /getTabsState: async \(\) =>/)
+  assert.match(clientSource, /setTabsState: async patch =>/)
+  assert.match(clientSource, /missingTabsTimerRef\.current = setTimeout\([\s\S]*?gone = missing\.filter\(id => !alive\.has\(id\)\)/)
   assert.match(clientSource, /if \(!hasVisible\) persistClosedAll\(true\)/)
   assert.match(fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8'), /sub === '\/tabs\/closed-all'/)
   assert.match(fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8'), /removeSessionProjectionCache\(sessionId\)/)
@@ -497,6 +513,20 @@ try {
     state: remapped.state, session: { id: 'r1', cwd: 'D:\\OldRoot\\sub' }, workspaces: [{ id: 'ws', directories: [{ path: 'E:\\NewRoot' }] }],
     existsDirectory: p => p === 'E:\\NewRoot' || p === 'E:\\NewRoot\\sub',
   }), 'E:\\NewRoot\\sub')
+  const nestedAliasState = directoryState.normalizeDirectoryState({
+    sessions: { nested: { path: 'E:\\NewHome\\workspace\\rag' } },
+    aliases: [{ from: 'E:\\NewHome\\workspace\\rag', to: 'E:\\NewHome\\workspace' }],
+  })
+  const nestedExists = p => p === 'E:\\NewHome\\workspace' || p === 'E:\\NewHome\\workspace\\rag'
+  assert.equal(directoryState.resolveSessionDirectory({
+    state: nestedAliasState, session: { id: 'nested', cwd: 'D:\\Old\\deepseek-rag' }, workspaces: oneRoot, existsDirectory: nestedExists,
+  }), 'E:\\NewHome\\workspace\\rag', 'an explicit session record wins over a root alias that maps back to its parent')
+  const nestedRecorded = directoryState.recordSessionDirectories({
+    state: nestedAliasState, sessions: [{ sessionId: 'nested', cwd: 'D:\\Old\\deepseek-rag' }], workspaces: oneRoot, existsDirectory: nestedExists,
+  })
+  assert.equal(nestedRecorded.directories.nested, 'E:\\NewHome\\workspace\\rag')
+  assert.equal(nestedRecorded.state.sessions.nested.path, 'E:\\NewHome\\workspace\\rag')
+  assert.equal(nestedRecorded.changed, false, 'refresh keeps the explicit nested target instead of rewriting it to the parent')
 
   // Moving DSH_HOME only rebinds metadata. Both the visible root session and
   // its subagent keep their original DSH artifacts byte-for-byte.

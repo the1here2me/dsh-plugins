@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.4.3] - 2026-12-21
+
+### Fixed
+
+- An explicit per-session directory record that still points at an existing directory inside a bound root now wins over root aliases. Previously an old alias from a nested root (for example `...\deepseek-plugin\rag` back to its parent) silently re-mapped every successful relocation to that child back to the parent on the next refresh. Aliases still apply when no valid explicit record exists, and root rebinding continues to remap records explicitly.
+
+## [1.4.2] - 2026-12-21
+
+### Fixed
+
+- Open tab layout now persists in `<DSH_HOME>/workspace-tree/tabs-state.json` (`order` and `minimized`, alongside `closedAll`) and is restored when the client plugin remounts after hot reload or page refresh. Temporarily missing sessions are no longer pruned from the saved tab list immediately; ids are removed only after remaining absent for 5 seconds.
+- Existing-session **Change directory** right-click action restores the workspace directory picker and immediate plugin record update (running or top-tab-open sessions remain protected). This is a metadata-only workspace-tree directory/grouping change; DSH's native immutable session cwd is not rewritten.
+
+## [1.4.1] - 2026-12-21
+
+### Fixed
+
+- Closing all tabs now survives restart: unrelated pointer or keyboard activity only marks a pending release, and `closedAll` is cleared only after that input actually opens a non-null session. Automatic startup blank views continue to be cleared and are never added as tabs.
+- Existing-session **Change directory** no longer writes a display-only directory record while DSH keeps the original cwd. DSH treats the session header cwd as immutable and exposes no in-place relocation API, so the action now refuses explicitly without touching records, history, artifacts or pending jobs, and tells the user to create a new session in the target folder.
+
 ## [1.4.0] - 2026-12-21
 
 ### Added

@@ -397,7 +397,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const stripRef = useRef(null)
       const previousActive = useRef(null)
       const closedAllRef = useRef(false)
+      const pendingReleaseRef = useRef(false)
       const closedWriteRef = useRef(Promise.resolve())
+      const tabsWriteRef = useRef(Promise.resolve())
+      const missingTabsTimerRef = useRef(null)
 
       const persistClosedAll = useCallback(closed => {
         closedAllRef.current = closed
@@ -408,9 +411,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 
       useEffect(() => {
         let alive = true
-        Promise.resolve(host.getTabsClosedAll?.()).then(value => {
+        const load = typeof host.getTabsState === 'function'
+          ? host.getTabsState()
+          : Promise.resolve(host.getTabsClosedAll?.()).then(closedAll => ({ closedAll, order: [], minimized: [] }))
+        Promise.resolve(load).then(value => {
           if (!alive) return
-          closedAllRef.current = value === true
+          const state = value ?? {}
+          closedAllRef.current = state.closedAll === true
+          if (Array.isArray(state.order)) setOrder(state.order.filter(id => typeof id === 'string' && id.length > 0))
+          if (Array.isArray(state.minimized)) setMinimized(new Set(state.minimized.filter(id => typeof id === 'string' && id.length > 0)))
           setPrefsLoaded(true)
         }).catch(error => {
           console.error('[workspace-tree] load closed-tabs state failed', error)
@@ -420,16 +429,27 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }, [host])
 
       useEffect(() => {
-        const releaseOnUserInput = () => {
-          if (closedAllRef.current) persistClosedAll(false)
+        if (!prefsLoaded) return
+        const snapshot = { order: [...order], minimized: [...minimized] }
+        tabsWriteRef.current = tabsWriteRef.current.catch(() => {}).then(() => host.setTabsState?.(snapshot)).catch(error => {
+          console.error('[workspace-tree] save tab layout failed', error)
+        })
+      }, [order, minimized, prefsLoaded, host])
+
+      useEffect(() => {
+        // A startup click may be unrelated to session opening. Do not release
+        // closed-all immediately: wait until that input actually produces a
+        // non-null active session (native New/Open), then keep that session.
+        const markUserInput = () => {
+          if (closedAllRef.current) pendingReleaseRef.current = true
         }
-        window.addEventListener('pointerdown', releaseOnUserInput, true)
-        window.addEventListener('keydown', releaseOnUserInput, true)
+        window.addEventListener('pointerdown', markUserInput, true)
+        window.addEventListener('keydown', markUserInput, true)
         return () => {
-          window.removeEventListener('pointerdown', releaseOnUserInput, true)
-          window.removeEventListener('keydown', releaseOnUserInput, true)
+          window.removeEventListener('pointerdown', markUserInput, true)
+          window.removeEventListener('keydown', markUserInput, true)
         }
-      }, [persistClosedAll])
+      }, [])
 
       useEffect(() => {
         const onWindowFocus = () => setWindowFocused(true)
@@ -448,11 +468,17 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       useLayoutEffect(() => {
         if (!prefsLoaded || activeId === null) return
         if (closedAllRef.current) {
-          // DSH restores or creates a blank main view at startup. The user
-          // deliberately closed every tab earlier, so dismiss that automatic
-          // view instead of turning it into a fresh tab.
-          try { host.clearSession() } catch (error) { console.error('[workspace-tree] clear automatic startup view failed', error) }
-          return
+          if (pendingReleaseRef.current) {
+            pendingReleaseRef.current = false
+            persistClosedAll(false)
+          } else {
+            // DSH restores or creates a blank main view at startup. The user
+            // deliberately closed every tab earlier, so dismiss that automatic
+            // view instead of turning it into a fresh tab. Unrelated pointer
+            // or keyboard activity never clears this preference.
+            try { host.clearSession() } catch (error) { console.error('[workspace-tree] clear automatic startup view failed', error) }
+            return
+          }
         }
         setOrder(prev => prev.includes(activeId) ? prev : [...prev, activeId])
         if (previousActive.current !== null && previousActive.current !== activeId) {
@@ -516,18 +542,39 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }, [activeId, order, minimized, byId, host, persistClosedAll])
 
       useEffect(() => {
-        if (rows.length === 0) return
+        if (!prefsLoaded || rows.length === 0) return undefined
         const present = new Set(rows.map(row => row.id ?? row.sessionId))
-        setOrder(prev => prev.every(id => present.has(id)) ? prev : prev.filter(id => present.has(id)))
-        setMinimized(prev => {
-          let changed = false
-          for (const id of prev) if (!present.has(id)) changed = true
-          if (!changed) return prev
-          const next = new Set(prev)
-          for (const id of [...next]) if (!present.has(id)) next.delete(id)
-          return next
-        })
-      }, [snapshot])
+        const missing = order.filter(id => !present.has(id))
+        if (missingTabsTimerRef.current !== null) {
+          clearTimeout(missingTabsTimerRef.current)
+          missingTabsTimerRef.current = null
+        }
+        if (missing.length === 0) return undefined
+        // Session lists can be briefly incomplete during refresh or client
+        // remount. Keep persisted tabs and only prune ids still absent later.
+        missingTabsTimerRef.current = setTimeout(() => {
+          missingTabsTimerRef.current = null
+          const current = readSnapshot()?.byId ?? {}
+          const alive = new Set(Object.values(current).map(row => row.id ?? row.sessionId))
+          const gone = missing.filter(id => !alive.has(id))
+          if (gone.length === 0) return
+          setOrder(prev => prev.filter(id => !gone.includes(id)))
+          setMinimized(prev => {
+            let changed = false
+            for (const id of gone) if (prev.has(id)) changed = true
+            if (!changed) return prev
+            const next = new Set(prev)
+            for (const id of gone) next.delete(id)
+            return next
+          })
+        }, 5000)
+        return () => {
+          if (missingTabsTimerRef.current !== null) {
+            clearTimeout(missingTabsTimerRef.current)
+            missingTabsTimerRef.current = null
+          }
+        }
+      }, [snapshot, order, prefsLoaded])
 
       useEffect(() => {
         if (!restoreOpen) return undefined
@@ -1936,6 +1983,26 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             const data = await response.json()
             if (!response.ok || data?.ok !== true) throw new Error(data?.error || '保存页签状态失败')
             return data.closedAll === true
+          },
+          getTabsState: async () => {
+            const response = await fetch(API + '/tabs', { credentials: 'same-origin', cache: 'no-store' })
+            const data = await response.json()
+            if (!response.ok || data?.ok !== true) throw new Error(data?.error || '读取页签状态失败')
+            return {
+              closedAll: data.closedAll === true,
+              order: Array.isArray(data.order) ? data.order : [],
+              minimized: Array.isArray(data.minimized) ? data.minimized : [],
+            }
+          },
+          setTabsState: async patch => {
+            const response = await fetch(API + '/tabs/state', {
+              method: 'POST', credentials: 'same-origin', cache: 'no-store',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(patch),
+            })
+            const data = await response.json()
+            if (!response.ok || data?.ok !== true) throw new Error(data?.error || '保存页签状态失败')
+            return { closedAll: data.closedAll === true, order: data.order, minimized: data.minimized }
           },
           getSnapshot: () => ctx.sessions.list.getSnapshot(),
           subscribe: listener => ctx.sessions.list.subscribe(listener),
