@@ -40,14 +40,12 @@ window.__ModuleLoader__.load({
       changeWorkspace: '更换工作区', changeWorkspaceTitle: '更换所属工作区',
       changeWorkspaceHint: '只修改目录与工作区的归属关系，不移动、复制或删除磁盘文件，也不修改会话历史。',
       chooseTargetWorkspace: '目标工作区', noticeWorkspaceChanged: '已更换所属工作区',
-      relocateDirectory: '重新定位', changeSessionDirectory: '更换目录',
-      pickerTitleChange: '选择会话的新目录', pickerTitleRelocate: '选择工作区的新位置',
-      pickerSearch: '搜索目录名称…', pickerEmpty: '没有匹配的子目录', pickerSearching: '正在搜索…', pickerSelect: '选择此目录', pickerCancel: '取消',
-      pickerWarning: '仅变更会话的目录绑定，不修改历史正文；旧记录中的绝对路径与旧输出不会自动更新，由用户自行承担。请先关闭该会话页签并停止运行。',
-      pickerRelocateWarning: '仅修复绑定路径，不在磁盘创建联接或文件。选定后登记离线迁移任务。',
-      queuedOffline: '已登记离线迁移。请完全退出 DSH，运行插件的 offline-migrate.mjs --apply 完成迁移后再打开 DSH。',
+      relocateDirectory: '重新绑定目录', changeSessionDirectory: '更换目录',
+      pickerTitleChange: '选择会话的新目录',
+      pickerSearch: '搜索目录名称…', pickerEmpty: '没有匹配的子目录', pickerSearching: '正在搜索…', pickerSelect: '选择此目录', pickerCurrentDirectory: '当前会话目录（不可选择）', pickerCancel: '取消',
+      pickerWarning: '仅变更插件中的会话目录归属，不修改 DSH 会话头或历史正文；确认后立即生效并刷新树。请先关闭该会话页签并停止运行。',
       noTargetWorkspace: '至少需要两个工作区才能更换所属工作区',
-      pickerBlockedOpen: '该会话正在顶部页签中打开，请先关闭该页签，再登记离线更换目录。',
+      pickerBlockedOpen: '该会话正在顶部页签中打开，请先关闭该页签，再实时更换目录。',
       pickerBlockedRunning: '该会话正在运行，请先停止后再更换目录。', pickerClose: '收起', pickerExpand: '展开',
       pickerTitleNewSession: '选择新会话的工作目录',
       pickerNewSessionHint: '从已绑定工作区的目录树中选择一个具体文件夹作为新会话的工作目录。',
@@ -82,14 +80,12 @@ window.__ModuleLoader__.load({
       changeWorkspace: 'Change workspace', changeWorkspaceTitle: 'Change owning workspace',
       changeWorkspaceHint: 'Only changes which workspace owns this directory. No files are moved, copied, or deleted, and session history is unchanged.',
       chooseTargetWorkspace: 'Target workspace', noticeWorkspaceChanged: 'Owning workspace changed',
-      relocateDirectory: 'Relocate directory', changeSessionDirectory: 'Change directory',
-      pickerTitleChange: 'Choose the new session directory', pickerTitleRelocate: 'Choose the new workspace location',
-      pickerSearch: 'Search folder names…', pickerEmpty: 'No matching subdirectories', pickerSearching: 'Searching…', pickerSelect: 'Select this folder', pickerCancel: 'Cancel',
-      pickerWarning: 'Changes only the session directory binding. Message history is not edited; old absolute paths and outputs are not rewritten and remain the user’s responsibility. Close this session tab and stop it first.',
-      pickerRelocateWarning: 'Repairs the binding path only and creates no junction or file on disk. Selecting a folder queues an offline relocation task.',
-      queuedOffline: 'Offline relocation queued. Fully exit DSH, run the plugin’s offline-migrate.mjs --apply, then reopen DSH.',
+      relocateDirectory: 'Rebind directory', changeSessionDirectory: 'Change directory',
+      pickerTitleChange: 'Choose the new session directory',
+      pickerSearch: 'Search folder names…', pickerEmpty: 'No matching subdirectories', pickerSearching: 'Searching…', pickerSelect: 'Select this folder', pickerCurrentDirectory: 'Current session directory (locked)', pickerCancel: 'Cancel',
+      pickerWarning: 'Changes only the plugin’s session directory binding and refreshes the tree immediately on confirmation. DSH session headers and message history are not edited. Close this session tab and stop it first.',
       noTargetWorkspace: 'At least two workspaces are needed to change ownership',
-      pickerBlockedOpen: 'This session is open in a top tab. Close the tab before queueing a directory change.',
+      pickerBlockedOpen: 'This session is open in a top tab. Close the tab before changing its directory live.',
       pickerBlockedRunning: 'This session is running. Stop it before changing its directory.', pickerClose: 'Collapse', pickerExpand: 'Expand',
       pickerTitleNewSession: 'Choose the working directory for the new session',
       pickerNewSessionHint: 'Choose a specific folder from the bound workspace tree as the new session working directory.',
@@ -117,7 +113,7 @@ window.__ModuleLoader__.load({
 .wt-file-row{display:flex;align-items:center;gap:4px;width:100%;min-width:0;min-height:25px;padding-top:2px;padding-bottom:2px;padding-right:4px;border-radius:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:19px}
 .wt-file-row:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .wt-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wt-workspace-name{font-weight:600}
+.wt-workspace-name{font-size:13px;line-height:20px;font-weight:400;letter-spacing:0}
 .wt-chevron{display:inline-flex;align-items:center;justify-content:center;width:16px;height:24px;flex-shrink:0;color:var(--dsw-alias-label-secondary)}
 .wt-count{display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:18px;padding:0 6px;border:0.5px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:17px;font-variant-numeric:tabular-nums;flex-shrink:0;cursor:default}
 .wt-count-active{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}
@@ -168,8 +164,10 @@ window.__ModuleLoader__.load({
 .wt-row,.wt-file-row{gap:var(--dsh-sidebar-label-gap, 6px);height:32px;min-height:32px;padding-top:0;padding-bottom:0;border-radius:var(--dsw-radius-md, 8px);font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary)}
 .wt-row:hover,.wt-file-row:hover{background:var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2))}
 .wt-row:active,.wt-file-row:active{background:var(--dsw-alias-interactive-bg-pressed, var(--dsw-alias-bg-layer-2))}
+.wt-row.wt-dir-missing,.wt-row.wt-dir-missing:hover,.wt-row.wt-dir-missing:active{color:var(--dsw-alias-state-error-primary)}
+.wt-row.wt-dir-missing .wt-chevron,.wt-row.wt-dir-missing [data-icon="folder"],.wt-row.wt-dir-missing [data-icon="folder-open"],.wt-row.wt-dir-missing .wt-count{color:var(--dsw-alias-state-error-primary)}
 .wt-file-row{height:30px;min-height:30px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}
-.wt-workspace-name{font-weight:500}
+.wt-workspace-name{font-size:13px;line-height:20px;font-weight:400;letter-spacing:0}
 .wt-chevron{width:14px;height:20px;color:var(--dsw-alias-label-tertiary)}
 .wt-row [data-icon="folder"]{color:var(--dsw-alias-label-tertiary)}
 .wt-row [data-icon="folder-open"]{color:var(--dsw-alias-state-business-primary)}
@@ -306,6 +304,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const c = normPath(candidate)
       const r = normPath(root)
       return c === r || c.startsWith(r + '\\')
+    }
+    function sessionDirectory(session) {
+      return typeof session?.directory === 'string' && session.directory.length > 0 ? session.directory : session?.cwd
     }
     function formatRelativeTime(ms) {
       if (!Number.isFinite(ms)) return ''
@@ -867,7 +868,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           }))) : null)
     }
 
-    function DirectoryPicker({ roots, title, warning, t, onPick, onClose }) {
+    function DirectoryPicker({ roots, title, warning, currentDirectory = '', t, onPick, onClose }) {
       const [query, setQuery] = useState('')
       const [expanded, setExpanded] = useState({})
       const [entries, setEntries] = useState({})
@@ -877,6 +878,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [searching, setSearching] = useState(false)
       const cache = useRef(new Map())
       const rootKey = roots.join('\u0000')
+      const isCurrentDirectory = directoryPath => typeof currentDirectory === 'string' && currentDirectory.length > 0 && normPath(directoryPath) === normPath(currentDirectory)
       const readDir = async parent => {
         if (cache.current.has(parent)) return cache.current.get(parent)
         const data = await api.dir(parent)
@@ -892,6 +894,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const opening = expanded[parent] !== true
         setExpanded(prev => ({ ...prev, [parent]: opening }))
         if (opening && entries[parent] === undefined) void load(parent)
+      }
+      const selectAndExpand = parent => {
+        if (!isCurrentDirectory(parent)) setSelected(parent)
+        if (expanded[parent] === true) return
+        setExpanded(prev => ({ ...prev, [parent]: true }))
+        if (entries[parent] === undefined) void load(parent)
       }
       useEffect(() => {
         const paths = Object.keys(expanded).filter(parent => expanded[parent] === true)
@@ -934,20 +942,39 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const row = (parent, depth) => {
         const open = expanded[parent] === true
         const list = entries[parent]
+        const name = parent.split(/[\\/]/).filter(Boolean).pop() || parent
+        const current = isCurrentDirectory(parent)
         return h('div', { key: parent, className: 'wt-picker-node' },
           h('div', { className: 'wt-picker-row', style: { paddingLeft: `${depth * 16}px` } },
-            h('button', { type: 'button', className: 'wt-picker-toggle', 'aria-label': open ? t('pickerClose') : t('pickerExpand'), onClick: () => toggle(parent) }, open ? '▾' : '▸'),
-            h('button', { type: 'button', className: 'wt-picker-name' + (selected === parent ? ' wt-picker-selected' : ''), onClick: () => setSelected(parent), onDoubleClick: () => onPick(parent) }, parent.split(/[\\/]/).filter(Boolean).pop() || parent)),
+            h('label', { className: 'wt-picker-check' + (current ? ' wt-picker-check-disabled' : ''), title: current ? t('pickerCurrentDirectory') : t('pickerSelect') },
+              h('input', { type: 'checkbox', checked: selected === parent, disabled: current, 'aria-label': `${current ? t('pickerCurrentDirectory') : t('pickerSelect')} ${name}`, onChange: () => { if (!current) setSelected(parent) } }),
+              h('span', { className: 'wt-picker-check-box', 'aria-hidden': 'true' })),
+            h('button', { type: 'button', className: 'wt-picker-toggle', 'aria-label': open ? t('pickerClose') : t('pickerExpand'), title: open ? t('pickerClose') : t('pickerExpand'), onClick: () => toggle(parent) }, open ? '▾' : '▸'),
+            h('button', { type: 'button', className: 'wt-picker-name' + (selected === parent ? ' wt-picker-selected' : '') + (current ? ' wt-picker-current' : ''), 'aria-current': selected === parent ? 'true' : undefined, onClick: () => selectAndExpand(parent) }, name)),
           open ? errors[parent] ? h('div', { className: 'wt-message wt-message-error', style: { paddingLeft: `${depth * 16 + 34}px` } }, errors[parent]) : !list ? h('div', { className: 'wt-message', style: { paddingLeft: `${depth * 16 + 34}px` } }, t('loadingDir')) : list.length === 0 ? h('div', { className: 'wt-message', style: { paddingLeft: `${depth * 16 + 34}px` } }, t('emptyDir')) : list.map(entry => row(entry.path, depth + 1)) : null)
+      }
+      const searchRows = () => {
+        if (searching) return h('div', { className: 'wt-message' }, t('pickerSearching'))
+        if (results === null) return null
+        if (errors.search) return h('div', { className: 'wt-message wt-message-error' }, errors.search)
+        if (results.length === 0) return h('div', { className: 'wt-message' }, t('pickerEmpty'))
+        return results.map(path => {
+          const current = isCurrentDirectory(path)
+          return h('div', { key: 'result:' + path, className: 'wt-picker-row' },
+            h('label', { className: 'wt-picker-check' + (current ? ' wt-picker-check-disabled' : ''), title: current ? t('pickerCurrentDirectory') : t('pickerSelect') },
+              h('input', { type: 'checkbox', checked: selected === path, disabled: current, 'aria-label': `${current ? t('pickerCurrentDirectory') : t('pickerSelect')} ${path}`, onChange: () => { if (!current) setSelected(path) } }),
+              h('span', { className: 'wt-picker-check-box', 'aria-hidden': 'true' })),
+            h('button', { type: 'button', className: 'wt-picker-result' + (selected === path ? ' wt-picker-selected' : '') + (current ? ' wt-picker-current' : ''), onClick: () => { if (!current) setSelected(path) }, onDoubleClick: () => { if (!current) onPick(path) } }, path))
+        })
       }
       return h('div', { className: 'wt-overlay', role: 'presentation', onMouseDown: event => { if (event.target === event.currentTarget) onClose() } },
         h('div', { className: 'wt-dialog wt-picker', role: 'dialog', 'aria-modal': true, 'aria-label': title },
-          h('style', null, '.wt-picker{width:min(620px,92vw);max-height:86vh;overflow:hidden;display:flex;flex-direction:column}.wt-picker-tree{overflow:auto;min-height:120px;max-height:46vh;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:6px;background:var(--dsw-alias-bg-base)}.wt-picker-row{display:flex;align-items:center;gap:2px;min-height:28px}.wt-picker-toggle{padding:2px 6px;background:transparent;border:0;color:var(--dsw-alias-label-secondary);cursor:pointer}.wt-picker-name,.wt-picker-result{display:block;width:100%;padding:5px 7px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wt-picker-name{width:auto;flex:1}.wt-picker-name:hover,.wt-picker-result:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))}.wt-picker-selected{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-bg-layer-2))}'),
+          h('style', null, '.wt-picker{width:min(620px,92vw);max-height:86vh;overflow:hidden;display:flex;flex-direction:column}.wt-picker-tree{overflow:auto;min-height:120px;max-height:46vh;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:6px;background:var(--dsw-alias-bg-base)}.wt-picker-row{display:flex;align-items:center;gap:2px;min-height:28px}.wt-picker-check{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin:0 4px 0 0;flex:none;cursor:pointer}.wt-picker-check input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}.wt-picker-check-box{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;box-sizing:border-box;border:1.5px solid var(--dsw-alias-border-l2);border-radius:4px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-bg-base);transition:border-color .14s ease,background-color .14s ease,box-shadow .14s ease}.wt-picker-check:hover input:not(:disabled)+.wt-picker-check-box{border-color:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-business-primary) 13%,transparent)}.wt-picker-check input:focus-visible+.wt-picker-check-box{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:1px}.wt-picker-check input:checked+.wt-picker-check-box{border-color:var(--dsw-alias-label-primary);background:var(--dsw-alias-label-primary)}.wt-picker-check-box::after{content:\'\';width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px);opacity:0}.wt-picker-check input:checked+.wt-picker-check-box::after{opacity:1}.wt-picker-check-disabled{cursor:not-allowed}.wt-picker-check input:disabled+.wt-picker-check-box{border-style:dashed;border-color:var(--dsw-alias-border-l2);background:transparent;opacity:.42;box-shadow:none}.wt-picker-current{color:var(--dsw-alias-label-secondary)}.wt-picker-toggle{padding:2px 6px;background:transparent;border:0;color:var(--dsw-alias-label-secondary);cursor:pointer}.wt-picker-name,.wt-picker-result{display:block;width:100%;padding:5px 7px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wt-picker-name{width:auto;flex:1}.wt-picker-result{width:auto;flex:1;min-width:0}.wt-picker-name:hover,.wt-picker-result:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))}.wt-picker-selected{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-bg-layer-2))}'),
           h('h3', { className: 'wt-dialog-title' }, title),
           h('p', { className: 'wt-message' }, warning),
           h('input', { className: 'wt-input', type: 'search', placeholder: t('pickerSearch'), 'aria-label': t('pickerSearch'), value: query, onChange: event => setQuery(event.target.value), autoFocus: true }),
           h('div', { className: 'wt-picker-tree' },
-            query.trim().length > 0 ? h('div', null, searching ? h('div', { className: 'wt-message' }, t('pickerSearching')) : results === null ? null : errors.search ? h('div', { className: 'wt-message wt-message-error' }, errors.search) : results.length === 0 ? h('div', { className: 'wt-message' }, t('pickerEmpty')) : results.map(path => h('button', { key: 'result:' + path, type: 'button', className: 'wt-picker-result' + (selected === path ? ' wt-picker-selected' : ''), onClick: () => setSelected(path), onDoubleClick: () => onPick(path) }, path))) : roots.map(root => row(root, 0))),
+            query.trim().length > 0 ? h('div', null, searchRows()) : roots.map(root => row(root, 0))),
           h('div', { className: 'wt-dialog-actions' },
             h('button', { type: 'button', className: 'wt-btn', onClick: onClose }, t('pickerCancel')),
             h('button', { type: 'button', className: 'wt-btn wt-btn-primary', disabled: selected.length === 0, onClick: () => onPick(selected) }, t('pickerSelect')))))
@@ -1029,7 +1056,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             else setDialog({ kind: 'moveWorkspace', fromId: p.binding.workspaceId, path: p.path, value: target.id })
             return
           }
-          if (action === 'relocate-directory') { setPicker({ kind: 'relocate', workspaceId: p.binding.workspaceId, oldRoot: p.path, title: t('pickerTitleRelocate') }); return }
+          if (action === 'relocate-directory') { void relocateDirectory(p.binding.workspaceId, p.path); return }
           if (action === 'unbind-directory') { void unbindDirectory(p.binding.workspaceId, p.path); return }
           if (action === 'bind-folder') { void bindPendingWorkspace({ id: p.id, title: p.title }); return }
           if (action === 'rename-workspace') { setDialog({ kind: 'renameWorkspace', id: p.id, value: p.title }); return }
@@ -1188,17 +1215,23 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }, [dialogFocusKey])
 
       const sessionsFor = useCallback((folder, includeArchived = false) => {
+        const wanted = normPath(folder)
         return state.sessions
-          .filter(session => typeof session.cwd === 'string' && isUnder(session.cwd, folder) && (includeArchived || session.archived !== true))
+          .filter(session => {
+            const directory = sessionDirectory(session)
+            return typeof directory === 'string' && normPath(directory) === wanted && (includeArchived || session.archived !== true)
+          })
           .sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0))
       }, [state.sessions])
       const sessionsForWorkspace = useCallback((workspace, includeArchived = false) => {
         const unique = new Map()
-        for (const directory of workspace?.directories ?? []) {
-          for (const session of sessionsFor(directory.path, includeArchived)) unique.set(session.id, session)
+        const roots = (workspace?.directories ?? []).map(directory => directory.path)
+        for (const session of state.sessions) {
+          const directory = sessionDirectory(session)
+          if (typeof directory === 'string' && roots.some(root => isUnder(directory, root)) && (includeArchived || session.archived !== true)) unique.set(session.id, session)
         }
         return [...unique.values()].sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0))
-      }, [sessionsFor])
+      }, [state.sessions])
 
       const refreshSoon = useCallback(() => setTick(value => value + 1), [])
       const refreshDirectoryNow = useCallback(async dir => {
@@ -1310,6 +1343,17 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       async function addWorkspace() {
         if (actionBusy) return
         setDialog({ kind: 'createWorkspace', value: '' })
+      }
+
+      // The relocate picker must not be rooted at the workspace's own missing
+      // folders: that made every candidate unreadable. Use DSH's native OS
+      // directory picker, which can navigate to the real new location.
+      async function relocateDirectory(workspaceId, oldRoot) {
+        if (actionBusy) return
+        let target
+        try { target = await host.pickDirectory() } catch (error) { notify(messageOf(error), 'error'); return }
+        if (typeof target !== 'string' || target.length === 0) return
+        await runAction(async () => { await api.relocateWorkspace(workspaceId, oldRoot, target) }, null)
       }
 
       async function bindPendingWorkspace(workspace) {
@@ -1475,7 +1519,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }
 
       async function purgeWorkspace(project) {
-        const affected = (state.sessions ?? []).filter(session => (project.directories ?? []).some(directory => isUnder(session.cwd, directory.path)))
+        const affected = (state.sessions ?? []).filter(session => (project.directories ?? []).some(directory => isUnder(sessionDirectory(session), directory.path)))
         if (affected.some(session => session.running === true)) { notify(t('purgeHasRunning'), 'error'); return }
         if (!window.confirm(t('confirmPurgeWorkspace') + String(affected.length))) return
         await runAction(async () => {
@@ -1569,7 +1613,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const snapshot = host.getSnapshot()
         const live = Object.values(snapshot?.byId ?? {}).find(row => (row.id ?? row.sessionId) === session.id)
         if ((live?.retainedBy?.mainView ?? 0) > 0) { notify(t('pickerBlockedOpen'), 'error'); return }
-        setPicker({ kind: 'session', sessionId: session.id, title: t('pickerTitleChange') })
+        setPicker({ kind: 'session', sessionId: session.id, currentDirectory: sessionDirectory(session) ?? '', title: t('pickerTitleChange') })
       }
       async function choosePicked(target) {
         const current = picker
@@ -1581,8 +1625,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             const result = await api.createSession(target)
             try { host.openSession(result.sessionId) } catch (error) { notify(messageOf(error), 'error') }
             return
-          } else await api.relocateWorkspace(current.workspaceId, current.oldRoot, target)
-          if (current.kind !== 'newSession') notify(t('queuedOffline'), 'ok')
+          }
         }, null)
       }
 
@@ -1602,9 +1645,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           item('open-folder', 'link', t('openFolder'), () => openFolder(menu.path))
           if (menu.binding !== null && menu.binding !== undefined) {
             items.push(h('div', { key: 'sep-bind', className: 'wt-menu-sep' }))
-            if ((state.missingDirectories ?? []).some(entry => normPath(entry.path) === normPath(menu.path))) {
-              item('relocate-directory', 'folder', t('relocateDirectory'), () => setPicker({ kind: 'relocate', workspaceId: menu.binding.workspaceId, oldRoot: menu.path, title: t('pickerTitleRelocate') }))
-            }
+            item('relocate-directory', 'folder', t('relocateDirectory'), () => relocateDirectory(menu.binding.workspaceId, menu.path))
             item('change-workspace', 'folder', t('changeWorkspace'), () => {
               const target = (state.workspaces ?? []).find(workspace => workspace.id !== menu.binding.workspaceId)
               if (target === undefined) notify(t('changeWorkspaceHint'), 'error')
@@ -1652,7 +1693,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
               key: session.id, type: 'button', className: 'wt-pop-session' + (session.archived ? ' wt-pop-session-archived' : ''), title: session.id,
               'aria-label': `${t('openSessionAria')} ${sessionTitle(session)}`,
               onClick: () => { setPopover(null); try { host.openSession(session.id) } catch (error) { notify(messageOf(error), 'error') } },
-              onContextMenu: event => openSessionMenu(event, popover.path || session.cwd || popoverWorkspace?.directories?.[0]?.path || '', popover.title, session),
+              onContextMenu: event => openSessionMenu(event, popover.path || sessionDirectory(session) || popoverWorkspace?.directories?.[0]?.path || '', popover.title, session),
             },
             h(Icon, { name: 'message', size: 13 }),
             h('span', { className: 'wt-pop-session-name' }, sessionTitle(session)),
@@ -1682,7 +1723,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 
       function renderDirectory(parentPath, depth) {
         const messageIndent = { paddingLeft: `${14 + depth * 16}px` }
-        if (dirErrors[parentPath]) return h('div', { key: 'err:' + parentPath, className: 'wt-message wt-message-error', style: messageIndent }, dirErrors[parentPath])
+        // A missing/unreadable folder is communicated by its red row only;
+        // inline error text would change row heights and shift the tree.
+        if (dirErrors[parentPath]) return null
         const list = entries[parentPath]
         if (!list) return h('div', { key: 'loading:' + parentPath, className: 'wt-message', style: messageIndent }, t('loadingDir'))
         if (list.length === 0) return h('div', { key: 'empty:' + parentPath, className: 'wt-message', style: messageIndent }, t('emptyDir'))
@@ -1691,12 +1734,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           const indent = { paddingLeft: `${14 + depth * 16}px` }
           if (entry.type === 'dir') {
             const open = expandedDirs[entry.path] === true
+            const missing = Boolean(dirErrors[entry.path])
             const group = sessionsFor(entry.path)
-            const count = group.length
             const countText = countLabel(group)
             nodes.push(h(Fragment, { key: entry.path },
               h('button', {
-                type: 'button', className: 'wt-row wt-folder-row', style: indent, 'aria-expanded': open,
+                type: 'button', className: 'wt-row wt-folder-row' + (missing ? ' wt-dir-missing' : ''), style: indent, 'aria-expanded': open, 'aria-invalid': missing ? 'true' : undefined,
                 onClick: () => {
                   const next = !open
                   setExpandedDirs(prev => ({ ...prev, [entry.path]: next }))
@@ -1707,10 +1750,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
               h('span', { className: 'wt-chevron' }, h(Icon, { name: open ? 'chevron-down' : 'chevron-right', size: 12 })),
               h(Icon, { name: open ? 'folder-open' : 'folder', size: 14 }),
               h('span', { className: 'wt-name' }, entry.name),
-              // Collapsed folders show their hidden subtree count. Expanding
-              // moves the numbers down to the still-collapsed children.
-              !open && count > 0 ? h('span', {
-                className: 'wt-count' + (count > 0 ? ' wt-count-active' : ''), title: `${t('sessions')}: ${countText}`,
+              // Counts and the hover list belong only to the directory that
+              // actually records these sessions, never to its ancestors.
+              group.length > 0 ? h('span', {
+                className: 'wt-count wt-count-active', title: `${t('sessions')}: ${countText}`,
                 onMouseEnter: event => { event.stopPropagation(); showPopover(event, entry.path, entry.name) },
                 onMouseLeave: scheduleHide,
                 onPointerEnter: event => { event.stopPropagation(); showPopover(event, entry.path, entry.name) },
@@ -1788,12 +1831,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
                     const pathValue = directory.path
                     const name = pathValue.split(/[\\/]/).filter(Boolean).pop() || pathValue
                     const directoryOpen = expandedDirs[pathValue] === true
+                    const directoryMissing = Boolean(dirErrors[pathValue]) || (state.missingDirectories ?? []).some(entry => normPath(entry.path) === normPath(pathValue))
                     const group = sessionsFor(pathValue)
-                    const count = group.length
                     const countText = countLabel(group)
                     return h(Fragment, { key: workspace.id + ':' + pathValue },
                       h('button', {
-                        type: 'button', className: 'wt-row wt-directory-row', style: { paddingLeft: '30px' }, 'aria-expanded': directoryOpen,
+                        type: 'button', className: 'wt-row wt-directory-row' + (directoryMissing ? ' wt-dir-missing' : ''), style: { paddingLeft: '30px' }, 'aria-expanded': directoryOpen, 'aria-invalid': directoryMissing ? 'true' : undefined,
                         onClick: () => {
                           const next = !directoryOpen
                           setExpandedDirs(prev => ({ ...prev, [pathValue]: next }))
@@ -1804,8 +1847,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
                       h('span', { className: 'wt-chevron' }, h(Icon, { name: directoryOpen ? 'chevron-down' : 'chevron-right', size: 12 })),
                       h(Icon, { name: directoryOpen ? 'folder-open' : 'folder', size: 14 }),
                       h('span', { className: 'wt-name', title: pathValue }, name),
-                      count > 0 ? h('span', {
-                        className: 'wt-count' + (count > 0 ? ' wt-count-active' : ''),
+                      group.length > 0 ? h('span', {
+                        className: 'wt-count wt-count-active',
                         title: `${t('sessions')}: ${countText}`,
                         onMouseEnter: event => { event.stopPropagation(); showPopover(event, pathValue, name) },
                         onMouseLeave: scheduleHide,
@@ -1824,11 +1867,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           }, h(Icon, { name: 'archive', size: 13 }), h('span', { className: 'wt-name' }, t(showArchived ? 'hideArchived' : 'showArchived')), h('span', { className: 'wt-count' }, String(archivedCount))),
           showArchived ? h('div', { className: 'wt-archived-list', role: 'group', 'aria-label': t('archivedTag') },
             state.sessions.filter(session => session.archived === true).sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0)).map(session => {
-              const folderName = typeof session.cwd === 'string' ? (session.cwd.split(/[\\/]/).filter(Boolean).pop() || '') : ''
+              const directory = sessionDirectory(session)
+              const folderName = typeof directory === 'string' ? (directory.split(/[\\/]/).filter(Boolean).pop() || '') : ''
               return h('button', {
-                key: 'archived:' + session.id, type: 'button', className: 'wt-row wt-archived-row', title: session.cwd ?? session.id,
+                key: 'archived:' + session.id, type: 'button', className: 'wt-row wt-archived-row', title: directory ?? session.id,
                 onClick: () => { setPopover(null); try { host.openSession(session.id) } catch (error) { notify(messageOf(error), 'error') } },
-                onContextMenu: event => openSessionMenu(event, session.cwd ?? '', session.title || t('archivedTag'), session),
+                onContextMenu: event => openSessionMenu(event, directory ?? '', session.title || t('archivedTag'), session),
               },
               h(Icon, { name: 'message', size: 13 }),
               h('span', { className: 'wt-name' }, sessionTitle(session)),
@@ -1838,7 +1882,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         picker === null ? null : h(DirectoryPicker, {
           roots: [...new Set((state.workspaces ?? []).filter(workspace => picker.kind !== 'newSession' || picker.workspaceId === null || workspace.id === picker.workspaceId).flatMap(workspace => (workspace.directories ?? []).map(directory => directory.path)))],
           title: picker.title,
-          warning: picker.kind === 'session' ? t('pickerWarning') : picker.kind === 'newSession' ? t('pickerNewSessionHint') : t('pickerRelocateWarning'),
+          currentDirectory: picker.currentDirectory ?? '',
+          warning: t(picker.kind === 'session' ? 'pickerWarning' : 'pickerNewSessionHint'),
           t,
           onPick: target => void choosePicked(target),
           onClose: () => setPicker(null),
@@ -1919,7 +1964,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             actions.push(menuAction('open-folder', 'openFolder', () => dispatchMenu('open-folder', v), { separatorBefore: true }))
             if (v.binding) {
               actions.push(menuAction('change-workspace', 'changeWorkspace', () => dispatchMenu('change-workspace', v), { separatorBefore: true }))
-              if (v.missing) actions.push(menuAction('relocate-directory', 'relocateDirectory', () => dispatchMenu('relocate-directory', v)))
+              actions.push(menuAction('relocate-directory', 'relocateDirectory', () => dispatchMenu('relocate-directory', v)))
               actions.push(menuAction('unbind-directory', 'unbindDirectory', () => dispatchMenu('unbind-directory', v), { danger: true }))
             }
             return actions
