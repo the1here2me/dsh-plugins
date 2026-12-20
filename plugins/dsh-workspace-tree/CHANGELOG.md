@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.4.0] - 2026-12-21
+
+### Added
+
+- Durable per-session directory records in `<DSH_HOME>/workspace-tree/session-directories.json`, plus explicit old-root → new-root aliases. The tree groups and counts sessions by this plugin-owned record while DSH session headers and event files remain untouched.
+- Right-click **Rebind directory** is available on every bound root, including existing ones, and uses DSH's native folder picker. Rebound sessions are rebased to the new root; missing relative subdirectories and unambiguously matching stale roots fall back to the root. An unambiguous `<new DSH_HOME>/<old folder name>` move is detected automatically as a metadata-only rebind.
+- Session **Change directory** now takes effect immediately after confirmation: the selected folder gets the session record and the tree refreshes without restarting DSH or running an offline script. Obsolete legacy offline jobs for that session are cleared automatically; running or top-tab-open sessions remain protected.
+- The Change directory picker uses custom theme-aware rounded checkboxes with a high-contrast tick, hover/focus emphasis, and a muted dashed disabled state. Folders can be selected and expanded through their rows; checking another folder moves the single selection. The session's current recorded directory is locked and cannot be checked or submitted as its own target.
+
+### Fixed
+
+- Directory counts and hover/click session lists follow direct ownership only: a session appears solely under its recorded directory, both collapsed and expanded, while the top-level workspace keeps the aggregate total. Moving a session out of a directory removes it from that directory's count/list immediately.
+- Missing or unreadable directories are shown by red rows (name, chevron, icon, count) without inline Chinese error text that could change layout. A DSH session-list source-header conflict degrades to read-only persistence snapshots instead of failing the entire workspace.
+- Workspace titles use a uniform 13px regular weight for Chinese and Latin names.
+
+### Tests
+
+- Offline regression coverage for directory records and aliases, metadata-only root/home rebinds, conflict-tolerant listing, immediate session switching, stale queue cleanup, direct-ownership grouping, locked current-directory selection, custom checkbox styling, and native-picker interaction.
+
 ## [1.3.28] - 2026-12-20
 
 ### Changed

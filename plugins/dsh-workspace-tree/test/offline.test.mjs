@@ -11,6 +11,9 @@ import {
   listDirectoryEntries,
   normalizeForCompare,
   owningProject,
+  recoverHomeRelocations,
+  relocateSessionNow,
+  relocateWorkspaceRoot,
   validateFolderName,
   __testing,
 } from '../index.js'
@@ -119,11 +122,12 @@ try {
   const views = await __testing.sessionViews(ctx)
   assert.deepEqual(views.map(item => item.id), ['session-a', 'session-b'], 'subagent and side sessions are not independent workspace sessions')
   assert.deepEqual(views[0], {
-    id: 'session-a', title: 'Alpha', cwd: nested, updatedAt: 42, running: false,
+    id: 'session-a', title: 'Alpha', cwd: nested, directory: nested, updatedAt: 42, running: false,
     agentAvailable: false, blank: false, origin: null, parentSessionId: null, archived: false, missingDirectory: false,
   })
   assert.equal(views[1].title, null)
   assert.equal(views[1].running, true)
+  assert.equal(views[1].directory, root, 'each session records its effective bound directory')
 
   // Permanently delete an idle persisted session, even when DSH still keeps
   // an idle in-memory Agent; refuse running sessions.
@@ -261,7 +265,7 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.3.28')
+  assert.equal(manifest.version, '1.4.0')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
@@ -288,10 +292,42 @@ try {
   assert.match(clientSource, /menuAction\('copy-file-path', 'copyFilePath'/)
   assert.match(clientSource, /menuAction\('open-file-folder', 'openContainingFolder'/)
   assert.match(clientSource, /await writeClipboard\(filePath\)/)
+  assert.match(clientSource, /async function relocateDirectory\(workspaceId, oldRoot\)[\s\S]*?host\.pickDirectory\(\)[\s\S]*?api\.relocateWorkspace\(workspaceId, oldRoot, target\)/)
+  assert.doesNotMatch(clientSource, /setPicker\(\{ kind: 'relocate'/)
+  assert.match(clientSource, /function sessionDirectory\(session\)/)
+  assert.match(clientSource, /normPath\(directory\) === wanted/)
+  assert.match(clientSource, /actions\.push\(menuAction\('relocate-directory'[\s\S]*?actions\.push\(menuAction\('unbind-directory'/)
+  assert.doesNotMatch(clientSource, /if \(v\.missing\) actions\.push\(menuAction\('relocate-directory'/)
+  assert.match(clientSource, /\.wt-workspace-name\{font-size:13px;line-height:20px;font-weight:400;letter-spacing:0\}/)
+  assert.match(clientSource, /\.wt-row\.wt-dir-missing,\.wt-row\.wt-dir-missing:hover,\.wt-row\.wt-dir-missing:active\{color:var\(--dsw-alias-state-error-primary\)\}/)
+  assert.match(clientSource, /if \(dirErrors\[parentPath\]\) return null/)
+  assert.doesNotMatch(clientSource, /dirErrors\[parentPath\]\) return h\('div'/)
+  assert.match(clientSource, /const selectAndExpand = parent => \{[\s\S]*?setSelected\(parent\)[\s\S]*?setExpanded\(prev => \(\{ \.\.\.prev, \[parent\]: true \}\)\)[\s\S]*?void load\(parent\)/)
+  assert.match(clientSource, /onClick: \(\) => selectAndExpand\(parent\)/)
+  assert.doesNotMatch(clientSource, /onDoubleClick: \(\) => onPick\(parent\)/)
+  assert.match(clientSource, /function DirectoryPicker\(\{ roots, title, warning, currentDirectory = '', t, onPick, onClose \}\)/)
+  assert.match(clientSource, /const isCurrentDirectory = directoryPath => typeof currentDirectory === 'string'/)
+  assert.match(clientSource, /if \(!isCurrentDirectory\(parent\)\) setSelected\(parent\)/)
+  assert.match(clientSource, /className: 'wt-picker-check' \+ \(current \? ' wt-picker-check-disabled' : ''\)/)
+  assert.match(clientSource, /type: 'checkbox', checked: selected === parent, disabled: current,[^\n]*onChange: \(\) => \{ if \(!current\) setSelected\(parent\) \}/)
+  assert.match(clientSource, /type: 'checkbox', checked: selected === path, disabled: current,[^\n]*onChange: \(\) => \{ if \(!current\) setSelected\(path\) \}/)
+  assert.match(clientSource, /setPicker\(\{ kind: 'session', sessionId: session\.id, currentDirectory: sessionDirectory\(session\) \?\? '', title: t\('pickerTitleChange'\) \}\)/)
+  assert.match(clientSource, /currentDirectory: picker\.currentDirectory \?\? ''/)
+  assert.match(clientSource, /\.wt-picker-check-box\{[^}]*box-sizing:border-box;[^}]*border-radius:4px;[^}]*color:var\(--dsw-alias-bg-base\)/)
+  assert.match(clientSource, /\.wt-picker-check input:checked\+\.wt-picker-check-box\{border-color:var\(--dsw-alias-label-primary\);background:var\(--dsw-alias-label-primary\)\}/)
+  assert.match(clientSource, /\.wt-picker-check input:disabled\+\.wt-picker-check-box\{[^}]*border-style:dashed/)
+  assert.doesNotMatch(clientSource, /accent-color:var\(--dsw-alias-state-business-primary\)/)
+  assert.match(clientSource, /async function choosePicked\(target\)[\s\S]*?if \(current\.kind === 'session'\) await api\.relocateSession\(current\.sessionId, target\)/)
+  assert.doesNotMatch(clientSource, /再登记离线更换目录|before queueing a directory change/)
+  assert.match(clientSource, /const wanted = normPath\(folder\)[\s\S]*?normPath\(directory\) === wanted/)
+  assert.match(clientSource, /const roots = \(workspace\?\.directories \?\? \[\]\)\.map\(directory => directory\.path\)[\s\S]*?roots\.some\(root => isUnder\(directory, root\)\)/)
+  assert.doesNotMatch(clientSource, /directoryCountState|descendantShows|branchShows/)
+  assert.match(clientSource, /const group = sessionsFor\(entry\.path\)[\s\S]*?group\.length > 0 \? h\('span', \{/)
   assert.match(clientSource, /if \(kind !== 'error'\) return/)
   assert.match(clientSource, /setTimeout\(\(\) => \{ setNotice\(null\); noticeTimer\.current = null \}, 6500\)/)
   assert.match(clientSource, /onContextMenu: event => openFileMenu\(event, entry\.path, entry\.name\)/)
   const hostSource = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.match(hostSource, /sub === '\/session\/relocate'[\s\S]*?await relocateSessionNow\(ctx, body\.sessionId, body\.toCwd\)/)
   assert.match(hostSource, /sub === '\/file\/open-folder'/)
   assert.match(hostSource, /await openFolder\(ctx, path\.dirname\(fileAbs\)\)/)
   assert.match(hostSource, /if \(!stat\.isFile\(\)\) throw new Error\('要打开的路径不存在或不是文件'\)/)
@@ -323,7 +359,7 @@ try {
   assert.match(clientSource, /\.wt-popover-suppressed\{z-index:1099;pointer-events:none\}/)
   assert.match(clientSource, /--dsw-menu-surface-fill/)
   assert.match(clientSource, /--dsw-elevation-prominent/)
-  const { matchesRelocatedRoot, planRootRelocation, planSessionRelocation, rebasePath, isWithin, missingDirectories, sessionsBoundToWorkspace } = await import('../relocate.js')
+  const { matchesRelocatedRoot, planHomeRelocations, planRootRelocation, planSessionRelocation, rebasePath, isWithin, missingDirectories, sessionsBoundToWorkspace } = await import('../relocate.js')
   const oldRoot = 'D:\\Work\\A'
   const newRoot = 'E:\\Work\\A'
   assert.equal(matchesRelocatedRoot(oldRoot, newRoot), true)
@@ -340,6 +376,14 @@ try {
     { sessionId: 's-src', from: 'D:\\Work\\A\\src', to: 'E:\\Work\\A\\src', exact: true },
     { sessionId: 's-gone', from: 'D:\\Work\\A\\gone', to: newRoot, exact: false },
   ])
+  const movedWorkspace = [{ id: 'ws-moved', title: 'Moved', directories: [{ path: 'D:\\OldHome\\workspace' }] }]
+  assert.deepEqual(planHomeRelocations({ workspaces: movedWorkspace, home: 'E:\\NewHome', existsDirectory: p => p === 'E:\\NewHome\\workspace' }), [
+    { workspaceId: 'ws-moved', title: 'Moved', oldRoot: 'D:\\OldHome\\workspace', newRoot: 'E:\\NewHome\\workspace' },
+  ])
+  assert.deepEqual(planHomeRelocations({ workspaces: movedWorkspace, home: 'E:\\NewHome', existsDirectory: () => false }), [], 'a missing candidate is not assumed')
+  assert.deepEqual(planHomeRelocations({ workspaces: [...movedWorkspace, { id: 'ws-new', directories: [{ path: 'E:\\NewHome\\workspace' }] }], home: 'E:\\NewHome', existsDirectory: p => p === 'E:\\NewHome\\workspace' }), [], 'an already-bound target is not assigned twice')
+  assert.deepEqual(planHomeRelocations({ workspaces: [...movedWorkspace, { id: 'ws-other', directories: [{ path: 'F:\\Elsewhere\\workspace' }] }], home: 'E:\\NewHome', existsDirectory: p => p === 'E:\\NewHome\\workspace' }), [], 'two stale bindings for one candidate are ambiguous')
+  assert.deepEqual(planHomeRelocations({ workspaces: [{ id: 'ws-renamed', directories: [{ path: 'D:\\OldHome\\Other' }] }], home: 'E:\\NewHome', existsDirectory: p => p === 'E:\\NewHome\\workspace' }), [], 'a different basename is not guessed')
   assert.throws(() => planRootRelocation({ workspaces, workspaceId: 'missing', oldRoot, newRoot }), /工作区不存在/)
   assert.throws(() => planRootRelocation({ workspaces, workspaceId: 'ws-a', oldRoot, newRoot: 'E:\\Other\\B' }), /末级名称/)
   assert.throws(() => planSessionRelocation({ session: { id: 'running', running: true }, newDirectory: newRoot }), /正在运行/)
@@ -348,6 +392,7 @@ try {
   const cleanupRows = [{ id: 'a', cwd: oldRoot + '\\x' }, { id: 'b', cwd: oldRoot + '2\\x' }, { id: 'c', cwd: 'D:\\Other' }]
   assert.deepEqual(sessionsBoundToWorkspace(workspaces, 'ws-a', cleanupRows).map(s => s.id), ['a'])
   assert.equal(manifest.files.includes('relocate.js'), true)
+  assert.equal(manifest.files.includes('session-directories.js'), true)
   __testing.writeWorkspaces([
     { id: 'from-ws', title: '源', createdAt: '2026-01-01T00:00:00.000Z', directories: [{ path: root, addedAt: '2026-01-01T00:00:00.000Z' }] },
     { id: 'to-ws', title: '目标', createdAt: '2026-01-01T00:00:00.000Z', directories: [] },
@@ -361,7 +406,7 @@ try {
   assert.deepEqual(persistedAfterMove.find(item => item.id === 'to-ws').directories.map(entry => entry.path), [root])
   const zlib = await import('node:zlib')
   const sessionMigrate = await import('../session-migrate.js')
-  assert.equal(sessionMigrate.projectKey('E:\\obsidian\\svn-repo\\deepseek-harness\\workspace'), '--E-obsidian-svn-repo-deepseek-harness-workspace--')
+  assert.equal(sessionMigrate.projectKey('D:\\Projects\\Demo Workspace\\repo'), '--D-Projects-Demo~0020Workspace-repo--')
   assert.equal(sessionMigrate.projectKey('E:\\Work\\A'), '--E-Work-A--')
   assert.equal(sessionMigrate.encodeSessionSegment('session-abc_1.2'), 'session-abc_1.2')
   const headerPlain = Buffer.from(JSON.stringify({ type: 'session', version: 4, id: 'session-synthetic-1', createdAt: 1, cwd: oldRoot, isSeeded: false, delegationDepth: 0 }) + '\n')
@@ -404,6 +449,237 @@ try {
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(offlineState, 'pending-relocations.json'), 'utf8')), [])
   assert.equal(JSON.parse(fs.readFileSync(path.join(offlineState, 'workspaces.json'), 'utf8'))[0].directories[0].path, newRoot)
   assert.equal(fs.existsSync(sessionMigrate.targetSessionDirectory(path.join(offlineHome, 'sessions'), newRoot, syntheticId)), true)
+
+  // Session directory records are independent of DSH's immutable headers.
+  const directoryState = await import('../session-directories.js')
+  const oneRoot = [{ id: 'ws-new', directories: [{ path: 'E:\\NewHome\\workspace' }] }]
+  const onlyNewRoot = p => p === 'E:\\NewHome\\workspace'
+  const emptyDirectoryState = directoryState.normalizeDirectoryState(null)
+  assert.equal(directoryState.resolveSessionDirectory({
+    state: emptyDirectoryState, session: { id: 'old-live', cwd: 'D:\\OldHome\\workspace' }, workspaces: oneRoot, existsDirectory: onlyNewRoot,
+  }), 'E:\\NewHome\\workspace', 'a missing old root with the same folder name falls back to the rebound root')
+  const twoSameNameRoots = [
+    { id: 'ws-one', directories: [{ path: 'E:\\NewHome\\workspace' }] },
+    { id: 'ws-two', directories: [{ path: 'F:\\OtherHome\\workspace' }] },
+  ]
+  assert.equal(directoryState.resolveSessionDirectory({
+    state: emptyDirectoryState, session: { id: 'ambiguous', cwd: 'D:\\OldHome\\workspace' }, workspaces: twoSameNameRoots,
+    existsDirectory: p => p === 'E:\\NewHome\\workspace' || p === 'F:\\OtherHome\\workspace',
+  }), null, 'an ambiguous same-name fallback is not guessed')
+  const recordedNested = directoryState.normalizeDirectoryState({ sessions: { s1: { path: 'E:\\NewHome\\workspace\\src' }, s2: { path: 'E:\\NewHome\\workspace\\missing' } } })
+  assert.equal(directoryState.resolveSessionDirectory({
+    state: recordedNested, session: { id: 's1', cwd: 'D:\\OldHome\\workspace\\src' }, workspaces: oneRoot,
+    existsDirectory: p => p === 'E:\\NewHome\\workspace' || p === 'E:\\NewHome\\workspace\\src',
+  }), 'E:\\NewHome\\workspace\\src', 'a recorded directory wins over the stale DSH header')
+  assert.equal(directoryState.resolveSessionDirectory({
+    state: recordedNested, session: { id: 's2', cwd: 'D:\\OldHome\\workspace\\missing' }, workspaces: oneRoot, existsDirectory: onlyNewRoot,
+  }), 'E:\\NewHome\\workspace', 'a recorded but missing subdirectory falls back to the bound root')
+  const remapInput = directoryState.normalizeDirectoryState({ sessions: {
+    r1: { path: 'D:\\OldRoot\\sub' }, r2: { path: 'D:\\OldRoot\\gone' }, r3: { path: 'X:\\Elsewhere' },
+  } })
+  const remapped = directoryState.remapSessionDirectories({
+    state: remapInput,
+    sessions: [
+      { sessionId: 'r1', cwd: 'D:\\OldRoot\\sub' },
+      { sessionId: 'r2', cwd: 'D:\\OldRoot\\gone' },
+      { sessionId: 'r3', cwd: 'X:\\Elsewhere' },
+    ],
+    oldRoot: 'D:\\OldRoot', newRoot: 'E:\\NewRoot', now: () => '2026-12-21T00:00:00.000Z',
+    existsDirectory: p => p === 'E:\\NewRoot' || p === 'E:\\NewRoot\\sub',
+  })
+  assert.equal(remapped.state.sessions.r1.path, 'E:\\NewRoot\\sub')
+  assert.equal(remapped.state.sessions.r2.path, 'E:\\NewRoot', 'a missing relative directory falls back to the new root')
+  assert.equal(remapped.state.sessions.r3.path, 'X:\\Elsewhere', 'unrelated sessions are untouched')
+  assert.deepEqual(remapped.changedIds.sort(), ['r1', 'r2'])
+  assert.equal(remapped.state.aliases[0].from, 'D:\\OldRoot')
+  assert.equal(remapped.state.aliases[0].to, 'E:\\NewRoot')
+  assert.equal(directoryState.resolveSessionDirectory({
+    state: remapped.state, session: { id: 'r1', cwd: 'D:\\OldRoot\\sub' }, workspaces: [{ id: 'ws', directories: [{ path: 'E:\\NewRoot' }] }],
+    existsDirectory: p => p === 'E:\\NewRoot' || p === 'E:\\NewRoot\\sub',
+  }), 'E:\\NewRoot\\sub')
+
+  // Moving DSH_HOME only rebinds metadata. Both the visible root session and
+  // its subagent keep their original DSH artifacts byte-for-byte.
+  function writeSyntheticArtifact(targetHome, id, cwd, headerExtra = {}) {
+    const dir = sessionMigrate.targetSessionDirectory(path.join(targetHome, 'sessions'), cwd, id)
+    fs.mkdirSync(dir, { recursive: true })
+    const header = Buffer.from(JSON.stringify({ type: 'session', version: 4, id, createdAt: 1, cwd, isSeeded: false, delegationDepth: 0, ...headerExtra }) + '\n')
+    const event = zlib.zstdCompressSync(Buffer.from(JSON.stringify({ type: 'user/message', seq: 0, cwd }) + '\n'), { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } })
+    const bytes = Buffer.concat([zlib.zstdCompressSync(header, { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } }), event])
+    fs.writeFileSync(path.join(dir, 'session.v4.jsonl.zstd'), bytes)
+    return { dir, bytes, event }
+  }
+  const autoHome = path.join(sandbox, 'auto-home')
+  const autoNewRoot = path.join(autoHome, 'workspace')
+  const autoOldRoot = path.join(sandbox, 'old-home', 'workspace')
+  fs.mkdirSync(autoNewRoot, { recursive: true })
+  process.env.DSH_HOME = autoHome
+  const autoFixtures = [
+    { id: 'session-auto-root', cwd: autoOldRoot, extra: {}, origin: null, parent: null },
+    { id: 'session-auto-child', cwd: autoOldRoot, extra: { origin: 'subagent', parentSession: 'session-auto-root' }, origin: 'subagent', parent: 'session-auto-root' },
+  ].map(item => ({ ...item, ...writeSyntheticArtifact(autoHome, item.id, item.cwd, item.extra) }))
+  __testing.writeWorkspaces([{ id: 'ws-auto', title: '自动迁移', createdAt: '2026-01-01T00:00:00.000Z', directories: [{ path: autoOldRoot, addedAt: '2026-01-01T00:00:00.000Z' }] }])
+  const autoNativeCreated = []
+  const autoItems = autoFixtures.map(item => ({ sessionId: item.id, cwd: item.cwd, running: false, agentAvailable: false, origin: item.origin, parentSessionId: item.parent }))
+  const autoCtx = {
+    get(key) {
+      if (key === 'workspaceRegistry') return { list: () => [], async create(dir) { autoNativeCreated.push(dir); return { id: 'native-auto', path: dir } } }
+      if (key === 'sessionController') return { async list() { return { items: autoItems } } }
+      if (key === 'agents') return { get: () => undefined }
+      return undefined
+    },
+    logger: { warn() {} },
+  }
+  const autoResult = await recoverHomeRelocations(autoCtx)
+  assert.equal(autoResult.applied.length, 1)
+  assert.equal(autoResult.skipped.length, 0)
+  assert.equal(autoResult.applied[0].metadataOnly, true)
+  assert.deepEqual([...autoResult.applied[0].remappedSessions].sort(), autoFixtures.map(item => item.id).sort(), 'root and subagent sessions are recorded under the rebound root')
+  assert.equal(path.resolve(__testing.readWorkspaces(autoCtx)[0].directories[0].path), path.resolve(autoNewRoot))
+  assert.deepEqual(autoNativeCreated.map(item => path.resolve(item)), [path.resolve(autoNewRoot)])
+  for (const item of autoFixtures) {
+    assert.equal(fs.existsSync(item.dir), true, 'DSH session artifact directory is not moved')
+    assert.deepEqual(fs.readFileSync(path.join(item.dir, 'session.v4.jsonl.zstd')), item.bytes, 'DSH session artifact stays byte-for-byte identical')
+    assert.equal(fs.existsSync(sessionMigrate.targetSessionDirectory(path.join(autoHome, 'sessions'), autoNewRoot, item.id)), false, 'no artifact is created under the new project bucket')
+    const record = __testing.readSessionDirectoryState().sessions[item.id]
+    assert.equal(record.path, autoNewRoot, 'every root and subagent session gets a directory record')
+  }
+  assert.equal(fs.existsSync(path.join(autoHome, 'workspace-tree', 'backups')), false, 'metadata rebind creates no session backups because no session file changed')
+  const autoViews = await __testing.sessionViews(autoCtx)
+  assert.equal(autoViews.length, 1)
+  assert.equal(autoViews[0].cwd, autoOldRoot, 'raw DSH header remains the old path')
+  assert.equal(autoViews[0].directory, autoNewRoot, 'tree grouping uses the plugin record')
+  assert.equal((await recoverHomeRelocations(autoCtx)).applied.length, 0, 'recovery is idempotent')
+  for (const item of autoFixtures) {
+    assert.deepEqual(fs.readFileSync(path.join(item.dir, 'session.v4.jsonl.zstd')), item.bytes)
+  }
+
+  // Manual root rebind is metadata-only even with an active session and even
+  // while the old directory still exists.
+  const manualHome = path.join(sandbox, 'manual-home')
+  const manualOldRoot = path.join(sandbox, 'old-manual', 'ProjectA')
+  const manualNewRoot = path.join(sandbox, 'new-manual', 'ProjectA')
+  fs.mkdirSync(manualHome, { recursive: true })
+  fs.mkdirSync(manualOldRoot, { recursive: true })
+  fs.mkdirSync(manualNewRoot, { recursive: true })
+  process.env.DSH_HOME = manualHome
+  const manualFixture = writeSyntheticArtifact(manualHome, 'session-manual-1', manualOldRoot)
+  __testing.writeWorkspaces([{ id: 'ws-manual', title: '手动重绑', createdAt: '2026-01-01T00:00:00.000Z', directories: [{ path: manualOldRoot, addedAt: '2026-01-01T00:00:00.000Z' }] }])
+  const manualItems = [{ sessionId: 'session-manual-1', cwd: manualOldRoot, running: true, agentAvailable: false }]
+  const manualCtx = {
+    get(key) {
+      if (key === 'workspaceRegistry') return { list: () => [], async create() { return { id: 'native-manual', path: manualNewRoot } } }
+      if (key === 'sessionController') return { async list() { return { items: manualItems } } }
+      if (key === 'agents') return { get: () => undefined }
+      return undefined
+    },
+    logger: { warn() {} },
+  }
+  assert.equal((await __testing.sessionViews(manualCtx))[0].directory, manualOldRoot)
+  const manualResult = await relocateWorkspaceRoot(manualCtx, 'ws-manual', manualOldRoot, manualNewRoot)
+  assert.equal(manualResult.metadataOnly, true)
+  assert.deepEqual(manualResult.remappedSessions, ['session-manual-1'])
+  assert.equal(fs.existsSync(manualFixture.dir), true, 'old DSH artifact remains untouched')
+  assert.deepEqual(fs.readFileSync(path.join(manualFixture.dir, 'session.v4.jsonl.zstd')), manualFixture.bytes)
+  assert.equal(fs.existsSync(sessionMigrate.targetSessionDirectory(path.join(manualHome, 'sessions'), manualNewRoot, 'session-manual-1')), false, 'rebind never moves DSH artifacts')
+  assert.equal(__testing.readWorkspaces(manualCtx)[0].directories[0].path, manualNewRoot)
+  assert.equal(__testing.readSessionDirectoryState().sessions['session-manual-1'].path, manualNewRoot)
+  assert.equal((await __testing.sessionViews(manualCtx))[0].directory, manualNewRoot, 'UI grouping follows the plugin record after rebind')
+  assert.equal((await relocateWorkspaceRoot(manualCtx, 'ws-manual', manualNewRoot, manualNewRoot)).metadataOnly, true, 'rebinding the same existing root is allowed to reconcile mismatches')
+  assert.equal((await __testing.sessionViews(manualCtx))[0].directory, manualNewRoot)
+
+  // A stale DSH header for a missing old directory is still shown directly
+  // under the rebound root; a conflicting DSH list degrades instead of failing
+  // the entire workspace tree.
+  const fallbackHome = path.join(sandbox, 'fallback-home')
+  const fallbackRoot = path.join(fallbackHome, 'workspace')
+  fs.mkdirSync(fallbackRoot, { recursive: true })
+  process.env.DSH_HOME = fallbackHome
+  __testing.writeWorkspaces([{ id: 'ws-fallback', title: '根目录回退', createdAt: '2026-01-01T00:00:00.000Z', directories: [{ path: fallbackRoot, addedAt: '2026-01-01T00:00:00.000Z' }] }])
+  const missingOldDirectory = path.join(sandbox, 'removed-old-home', 'workspace')
+  const fallbackItems = [{ sessionId: 'session-mismatch', cwd: missingOldDirectory, updatedAt: 77, running: true, agentAvailable: true, origin: null }]
+  const fallbackCtx = {
+    get(key) {
+      if (key === 'workspaceRegistry') return { list: () => [], archivedSessionIds: [] }
+      if (key === 'sessionController') return { async list() { return { items: fallbackItems } } }
+      return undefined
+    },
+    logger: { warn() {} },
+  }
+  const fallbackViews = await __testing.sessionViews(fallbackCtx)
+  assert.equal(fallbackViews[0].cwd, missingOldDirectory)
+  assert.equal(fallbackViews[0].directory, fallbackRoot, 'unmatched missing-directory session defaults to the root')
+  assert.equal(__testing.readSessionDirectoryState().sessions['session-mismatch'].path, fallbackRoot)
+  assert.equal((await relocateWorkspaceRoot(fallbackCtx, 'ws-fallback', fallbackRoot, fallbackRoot)).metadataOnly, true)
+  assert.equal((await __testing.sessionViews(fallbackCtx))[0].directory, fallbackRoot)
+  const brokenListCtx = {
+    get(key) {
+      if (key === 'workspaceRegistry') return { list: () => [], archivedSessionIds: [] }
+      if (key === 'sessionController') return { async list() { throw new Error('session source headers conflict for session "synthetic"') } }
+      if (key === 'sessionPersistence') return { async list() { return [{ header: { id: 'session-conflict-fallback', cwd: fallbackRoot, createdAt: 123, isSeeded: false } }] } }
+      if (key === 'agents') return { get: () => undefined }
+      if (key === 'sessions') return { get: () => undefined }
+      return undefined
+    },
+    logger: { warn() {} },
+  }
+  const degradedViews = await __testing.sessionViews(brokenListCtx)
+  assert.equal(degradedViews.length, 1)
+  assert.equal(degradedViews[0].id, 'session-conflict-fallback')
+  assert.equal(degradedViews[0].directory, fallbackRoot)
+
+  // Changing a session's directory from the context menu is immediate and
+  // metadata-only. It also drops obsolete offline jobs for that session.
+  const liveHome = path.join(sandbox, 'live-home')
+  const liveRoot = path.join(liveHome, 'workspace')
+  const liveNested = path.join(liveRoot, 'manager')
+  const liveOther = path.join(liveRoot, 'other')
+  fs.mkdirSync(liveNested, { recursive: true })
+  fs.mkdirSync(liveOther, { recursive: true })
+  process.env.DSH_HOME = liveHome
+  __testing.writeWorkspaces([{ id: 'ws-live', title: '实时切换', createdAt: '2026-01-01T00:00:00.000Z', directories: [{ path: liveRoot, addedAt: '2026-01-01T00:00:00.000Z' }] }])
+  const liveOldCwd = path.join(sandbox, 'legacy-live-home', 'workspace')
+  const liveFixture = writeSyntheticArtifact(liveHome, 'session-live-change', liveOldCwd)
+  const liveItems = [{ sessionId: 'session-live-change', cwd: liveOldCwd, updatedAt: 88, running: false, agentAvailable: false, origin: null }]
+  const liveCtx = {
+    get(key) {
+      if (key === 'workspaceRegistry') return { list: () => [], archivedSessionIds: [] }
+      if (key === 'sessionController') return { async list() { return { items: liveItems } } }
+      return undefined
+    },
+    logger: { warn() {} },
+  }
+  assert.equal((await __testing.sessionViews(liveCtx))[0].directory, liveRoot)
+  const liveQueueFile = path.join(liveHome, 'workspace-tree', 'pending-relocations.json')
+  fs.writeFileSync(liveQueueFile, JSON.stringify([
+    { id: 'obsolete-session-job', kind: 'session', sessions: [{ sessionId: 'session-live-change', fromCwd: liveOldCwd, toCwd: liveNested }] },
+    { id: 'other-session-job', kind: 'session', sessions: [{ sessionId: 'session-other', fromCwd: liveOther, toCwd: liveRoot }] },
+    { id: 'workspace-job', kind: 'workspace-root', workspaceId: 'ws-a', sessions: [] },
+  ], null, 2))
+  const liveResult = await relocateSessionNow(liveCtx, 'session-live-change', liveNested)
+  assert.equal(liveResult.metadataOnly, true)
+  assert.equal(liveResult.from, liveRoot)
+  assert.equal(liveResult.to, liveNested)
+  assert.equal(liveResult.removedPendingJobs, 1)
+  assert.equal(__testing.readSessionDirectoryState().sessions['session-live-change'].path, liveNested)
+  const liveAfterMove = await __testing.sessionViews(liveCtx)
+  assert.equal(liveAfterMove[0].directory, liveNested, 'session appears under the chosen directory immediately')
+  assert.equal(liveAfterMove[0].cwd, liveOldCwd, 'raw DSH header is not rewritten')
+  assert.deepEqual(fs.readFileSync(path.join(liveFixture.dir, 'session.v4.jsonl.zstd')), liveFixture.bytes, 'DSH artifact bytes are untouched')
+  assert.equal(fs.existsSync(sessionMigrate.targetSessionDirectory(path.join(liveHome, 'sessions'), liveNested, 'session-live-change')), false)
+  assert.deepEqual(JSON.parse(fs.readFileSync(liveQueueFile, 'utf8')).map(job => job.id), ['other-session-job', 'workspace-job'], 'only obsolete jobs for this session are removed')
+  liveItems[0].running = true
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', liveOther), /正在运行/)
+  assert.equal(__testing.readSessionDirectoryState().sessions['session-live-change'].path, liveNested, 'running session keeps its directory')
+  liveItems[0].running = false
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', liveNested), /已经在该目录/)
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-live-change', sandbox), /不在任何已绑定/)
+  await assert.rejects(() => relocateSessionNow(liveCtx, 'session-missing', liveOther), /不存在/)
+  const liveBack = await relocateSessionNow(liveCtx, 'session-live-change', liveRoot)
+  assert.equal(liveBack.from, liveNested)
+  assert.equal(liveBack.to, liveRoot)
+  assert.equal((await __testing.sessionViews(liveCtx))[0].directory, liveRoot)
+  assert.deepEqual(fs.readFileSync(path.join(liveFixture.dir, 'session.v4.jsonl.zstd')), liveFixture.bytes)
   console.log('workspace-tree offline tests passed')
 } finally {
   if (previousHome === undefined) delete process.env.DSH_HOME

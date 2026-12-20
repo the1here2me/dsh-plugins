@@ -12,7 +12,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { missingDirectories, planRootRelocation, planSessionRelocation, sessionsBoundToWorkspace } from './relocate.js'
+import { missingDirectories, planHomeRelocations, planRootRelocation, planSessionRelocation, sessionsBoundToWorkspace } from './relocate.js'
+import { normalizeDirectoryState, recordSessionDirectories, remapSessionDirectories } from './session-directories.js'
 
 export const name = 'workspace-tree'
 export const inject = ['webServer']
@@ -26,6 +27,7 @@ const PENDING_WORKSPACES_FILE = 'pending-workspaces.json'
 const WORKSPACES_FILE = 'workspaces.json'
 const PENDING_RELOCATIONS_FILE = 'pending-relocations.json'
 const TABS_STATE_FILE = 'tabs-state.json'
+const SESSION_DIRECTORIES_FILE = 'session-directories.json'
 
 export function resolveHome(env = process.env) {
   const configured = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : ''
@@ -309,13 +311,75 @@ function projectViews(ctx) {
   return workspaceViews(ctx)
 }
 
+export function readSessionDirectoryState() {
+  try {
+    return normalizeDirectoryState(JSON.parse(fs.readFileSync(privateStateFile(SESSION_DIRECTORIES_FILE), 'utf8')))
+  } catch {
+    return normalizeDirectoryState(null)
+  }
+}
+
+function writeSessionDirectoryState(state) {
+  const file = privateStateFile(SESSION_DIRECTORIES_FILE)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(normalizeDirectoryState(state), null, 2) + '\n', 'utf8')
+  fs.renameSync(temp, file)
+}
+
+/**
+ * Read session summaries from DSH. If its query index reports a source
+ * conflict, degrade to the persistence snapshots instead of failing the whole
+ * workspace tree; DSH-owned session files are never repaired from here.
+ */
+async function rawSessionItems(ctx) {
+  try {
+    const controller = requireService(ctx, 'sessionController')
+    const value = await controller.list({}, signalTimeout())
+    return Array.isArray(value.items) ? value.items : []
+  } catch (error) {
+    warn(ctx, '会话列表读取失败，改用只读持久化快照：', errorMessage(error))
+    try {
+      const persistence = requireService(ctx, 'sessionPersistence')
+      const snapshots = await persistence.list({ signal: signalTimeout() })
+      const agents = ctx.get?.('agents') ?? ctx.agents
+      const sessions = ctx.get?.('sessions') ?? ctx.sessions
+      return snapshots.map(snapshot => {
+        const id = snapshot.header.id
+        const agent = typeof agents?.get === 'function' ? agents.get(id) : undefined
+        const live = typeof sessions?.get === 'function' ? sessions.get(id) : undefined
+        return {
+          sessionId: id,
+          cwd: snapshot.header.cwd,
+          updatedAt: Number.isFinite(snapshot.header.createdAt) ? snapshot.header.createdAt : 0,
+          running: agent?.status === 'running',
+          agentAvailable: agent !== undefined,
+          blank: live?.blank === true,
+          origin: snapshot.header.origin,
+          parentSessionId: snapshot.header.parentSession,
+        }
+      })
+    } catch (fallbackError) {
+      warn(ctx, '只读持久化快照也不可用：', errorMessage(fallbackError))
+      throw error
+    }
+  }
+}
+
 async function sessionViews(ctx) {
-  const controller = requireService(ctx, 'sessionController')
-  const value = await controller.list({}, signalTimeout())
+  const items = await rawSessionItems(ctx)
   const deleted = readDeletedSessionIds()
-  const items = value.items ?? []
   const registry = ctx.get?.('workspaceRegistry') ?? ctx.workspaceRegistry
   const archivedIds = new Set(registry?.archivedSessionIds ?? [])
+  const record = recordSessionDirectories({
+    state: readSessionDirectoryState(),
+    sessions: items.filter(session => !deleted.has(session.sessionId)),
+    workspaces: readWorkspaces(ctx),
+    existsDirectory: isDirectory,
+  })
+  if (record.changed) {
+    try { writeSessionDirectoryState(record.state) } catch (error) { warn(ctx, '保存会话目录记录失败：', errorMessage(error)) }
+  }
   // Subagent and side conversations are implementation work of a parent
   // session, not independent conversations in a workspace or folder count.
   const visibleItems = items.filter(session => session.origin !== 'subagent' && session.origin !== 'side')
@@ -335,6 +399,7 @@ async function sessionViews(ctx) {
     id: session.sessionId,
     title: session.projections?.values?.title ?? null,
     cwd: session.cwd ?? null,
+    directory: record.directories[session.sessionId] ?? null,
     updatedAt: session.updatedAt,
     running: session.running === true,
     agentAvailable: session.agentAvailable === true,
@@ -571,6 +636,119 @@ export function moveBoundDirectory(ctx, fromId, toId, directoryPath) {
   return { from: workspaceView(source), to: workspaceView(target), directory: { path: directory.path, addedAt: directory.addedAt } }
 }
 
+function appendRelocationHistory(entry) {
+  try {
+    const file = privateStateFile('relocation-history.json')
+    let history = []
+    try { history = JSON.parse(fs.readFileSync(file, 'utf8')) } catch { history = [] }
+    if (!Array.isArray(history)) history = []
+    history.push({ at: new Date().toISOString(), ...entry })
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const temp = `${file}.${process.pid}.tmp`
+    fs.writeFileSync(temp, JSON.stringify(history, null, 2) + '\n', 'utf8')
+    fs.renameSync(temp, file)
+  } catch {
+    // History is diagnostic only and must not turn a committed relocation into a reported failure.
+  }
+}
+
+async function ensureNativeWorkspaceRegistration(ctx, directory) {
+  try {
+    const registry = requireService(ctx, 'workspaceRegistry')
+    const key = normalizeForCompare(directory)
+    if (registry.list().some(item => normalizeForCompare(item.path) === key)) return
+    if (typeof registry.create === 'function') await registry.create(path.resolve(directory))
+  } catch (error) {
+    warn(ctx, '目录已重新绑定，但同步 DSH 原生工作区登记失败：', errorMessage(error))
+  }
+}
+
+/**
+ * Rebind one root in plugin metadata only. DSH session files and headers are
+ * immutable here: the last live session can still carry an old header in
+ * memory, so rewriting its artifact underneath DSH causes source conflicts.
+ * The plugin records effective session directories and maps affected sessions
+ * to the new root (or root fallback) instead.
+ */
+async function applyWorkspaceRebind(ctx, { workspaceId, oldRoot, newRoot, kind }) {
+  if (typeof oldRoot !== 'string' || typeof newRoot !== 'string' || !path.isAbsolute(oldRoot) || !path.isAbsolute(newRoot)) throw new Error('请选择有效的新目录')
+  const wantedOld = path.resolve(oldRoot)
+  const newAbs = path.resolve(newRoot)
+  const list = readWorkspaces(ctx)
+  const workspace = list.find(item => item.id === workspaceId)
+  if (workspace === undefined) throw new Error('工作区不存在')
+  const entry = workspace.directories.find(item => normalizeForCompare(item.path) === normalizeForCompare(wantedOld))
+  if (entry === undefined) throw new Error('该目录没有绑定到当前工作区')
+  if (!isDirectory(newAbs)) throw new Error('新目录不存在或不是文件夹')
+  for (const owner of list) {
+    for (const directory of owner.directories) {
+      if (directory === entry || normalizeForCompare(directory.path) !== normalizeForCompare(newAbs)) continue
+      throw new Error(owner.id === workspaceId ? '新目录已经绑定到当前工作区的其他目录' : `新目录已经绑定到工作区「${owner.title}」`)
+    }
+  }
+  let rawItems = []
+  try { rawItems = await rawSessionItems(ctx) } catch (error) {
+    warn(ctx, '重绑目录时未能读取会话列表，将只重映射已记录会话：', errorMessage(error))
+  }
+  const oldAbs = path.resolve(entry.path)
+  const previousPath = entry.path
+  const remap = remapSessionDirectories({
+    state: readSessionDirectoryState(),
+    sessions: rawItems,
+    oldRoot: oldAbs,
+    newRoot: newAbs,
+    existsDirectory: isDirectory,
+  })
+  entry.path = newAbs
+  writeWorkspaces(list)
+  try {
+    writeSessionDirectoryState(remap.state)
+  } catch (error) {
+    entry.path = previousPath
+    writeWorkspaces(list)
+    throw new Error(`保存会话目录记录失败，已恢复原绑定：${errorMessage(error)}`)
+  }
+  await ensureNativeWorkspaceRegistration(ctx, newAbs)
+  const result = {
+    workspaceId,
+    oldRoot: oldAbs,
+    newRoot: newAbs,
+    remappedSessions: remap.changedIds,
+    metadataOnly: true,
+  }
+  appendRelocationHistory({ status: 'completed', kind, ...result })
+  return result
+}
+
+/**
+ * Recover a workspace when a whole DSH_HOME was moved and its bound folder
+ * now lives at `<new DSH_HOME>/<old folder name>`. Only an unambiguous
+ * candidate qualifies. This is a metadata rebind with root fallback; DSH
+ * session artifacts are never touched.
+ */
+export async function recoverHomeRelocations(ctx, { home = resolveHome() } = {}) {
+  const workspaces = readWorkspaces(ctx)
+  const plans = planHomeRelocations({ workspaces, home, existsDirectory: isDirectory })
+  if (plans.length === 0) return { applied: [], skipped: [] }
+  const applied = []
+  const skipped = []
+  for (const candidate of plans) {
+    try {
+      applied.push(await applyWorkspaceRebind(ctx, { ...candidate, kind: 'auto' }))
+    } catch (error) {
+      const reason = errorMessage(error)
+      skipped.push({ ...candidate, reason })
+      warn(ctx, `目录 ${candidate.oldRoot} 尚未自动重新绑定：${reason}`)
+    }
+  }
+  return { applied, skipped }
+}
+
+/** Metadata-only root rebind used by the context-menu action. */
+export async function relocateWorkspaceRoot(ctx, workspaceId, oldRoot, newRoot) {
+  return applyWorkspaceRebind(ctx, { workspaceId, oldRoot, newRoot, kind: 'manual' })
+}
+
 /**
  * Queue an offline root relocation after an external filesystem move. The
  * persisted workspace paths and session artifacts change only when the
@@ -585,8 +763,10 @@ export async function queueRootRelocation(ctx, workspaceId, oldRoot, newRoot) {
   if (!readWorkspaces(ctx).some(item => item.directories.some(entry => normalizeForCompare(entry.path) === normalizeForCompare(oldAbs)))) throw new Error('旧目录没有绑定到任何工作区')
   if (readWorkspaces(ctx).some(item => item.directories.some(entry => normalizeForCompare(entry.path) === normalizeForCompare(newAbs)))) throw new Error('新目录已经绑定到工作区')
   const workspaces = readWorkspaces(ctx)
-  const sessions = await sessionViews(ctx)
-  const plan = planRootRelocation({ workspaces, workspaceId, oldRoot: oldAbs, newRoot: newAbs, exists: isDirectory, sessions })
+  const sessions = await rawSessionItems(ctx)
+  // Include subagent/side artifacts too: they live in the same project bucket
+  // and would otherwise be left behind when the old project directory moves.
+  const plan = planRootRelocation({ workspaces, workspaceId, oldRoot: oldAbs, newRoot: newAbs, exists: isDirectory, sessions: sessions.map(item => ({ id: item.sessionId, cwd: item.cwd })) })
   const job = appendPendingRelocation({
     kind: 'workspace-root', workspaceId, oldRoot: oldAbs, newRoot: newAbs,
     workspaceUpdates: [{ workspaceId, fromRoot: oldAbs, toRoot: newAbs }],
@@ -595,7 +775,7 @@ export async function queueRootRelocation(ctx, workspaceId, oldRoot, newRoot) {
   return { ...job, restartRequired: true }
 }
 
-/** Queue a single-session change; running sessions and active tabs are refused. */
+/** Legacy offline queue retained for compatibility with older queued work. */
 export async function queueSessionRelocation(ctx, sessionId, toCwd) {
   const sessions = await sessionViews(ctx)
   const session = sessions.find(item => item.id === sessionId)
@@ -608,6 +788,52 @@ export async function queueSessionRelocation(ctx, sessionId, toCwd) {
   if (typeof plan.from === 'string' && normalizeForCompare(plan.from) === targetKey) throw new Error('会话已经绑定到该目录')
   const job = appendPendingRelocation({ kind: 'session', sessions: [{ sessionId, fromCwd: plan.from, toCwd: target }] })
   return { ...job, restartRequired: true }
+}
+
+/** Remove no-longer-needed offline jobs for one session after its live metadata update. */
+function removePendingSessionJobs(sessionId) {
+  const file = privateStateFile(PENDING_RELOCATIONS_FILE)
+  let queue
+  try { queue = JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return 0 }
+  if (!Array.isArray(queue)) return 0
+  const next = queue.filter(job => {
+    if (job?.kind !== 'session' || !Array.isArray(job.sessions) || job.sessions.length === 0) return true
+    return !job.sessions.every(item => item?.sessionId === sessionId)
+  })
+  if (next.length === queue.length) return 0
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(next, null, 2) + '\n', 'utf8')
+  fs.renameSync(temp, file)
+  return queue.length - next.length
+}
+
+/**
+ * Change one idle session's plugin-owned directory immediately. This updates
+ * only session-directories.json (the UI grouping/count source); DSH session
+ * headers and event files remain untouched. Obsolete offline jobs for this
+ * session are dropped so a later manual executor cannot move stale files.
+ */
+export async function relocateSessionNow(ctx, sessionId, toCwd) {
+  if (typeof toCwd !== 'string' || !path.isAbsolute(toCwd)) throw new Error('请选择有效的目标文件夹')
+  const target = path.resolve(toCwd)
+  if (!isDirectory(target)) throw new Error('目标目录不存在或不是文件夹')
+  const workspaces = readWorkspaces(ctx)
+  if (!workspaces.some(item => item.directories.some(entry => isUnderPath(entry.path, target)))) throw new Error('目标目录不在任何已绑定的工作区目录内')
+  const sessions = await sessionViews(ctx)
+  const session = sessions.find(item => item.id === sessionId)
+  if (session === undefined) throw new Error('会话不存在或已删除')
+  if (session.running === true) throw new Error('会话正在运行，请先停止再更换目录')
+  let removedPendingJobs = 0
+  try { removedPendingJobs = removePendingSessionJobs(sessionId) } catch (error) {
+    warn(ctx, '清理旧离线任务失败：', errorMessage(error))
+  }
+  const previous = typeof session.directory === 'string' && session.directory.length > 0 ? session.directory : session.cwd
+  if (typeof previous === 'string' && normalizeForCompare(previous) === normalizeForCompare(target)) throw new Error('会话已经在该目录')
+  const state = readSessionDirectoryState()
+  state.sessions[sessionId] = { path: target, updatedAt: new Date().toISOString() }
+  writeSessionDirectoryState(state)
+  appendRelocationHistory({ status: 'completed', kind: 'session-live', sessionId, from: previous ?? null, to: target, removedPendingJobs, metadataOnly: true })
+  return { sessionId, from: previous ?? null, to: target, removedPendingJobs, metadataOnly: true }
 }
 
 function isUnderPath(root, candidate) {
@@ -701,7 +927,7 @@ export async function purgeAbnormalWorkspace(ctx, workspaceId) {
   const missing = missingDirectories([workspace], isDirectory)
   if (missing.length === 0) throw new Error('该工作区没有失效目录，请使用普通移除（保留会话）')
   const sessions = await sessionViews(ctx)
-  const affected = sessionsBoundToWorkspace(workspaces, workspaceId, sessions)
+  const affected = sessionsBoundToWorkspace(workspaces, workspaceId, sessions.map(session => ({ ...session, cwd: session.directory ?? session.cwd })))
   if (affected.some(session => session.running === true)) throw new Error('工作区中仍有运行中的会话，请先全部停止')
   const deleted = []
   for (const session of affected) {
@@ -770,6 +996,17 @@ async function cleanupOrphanRegistrations(ctx) {
 export function apply(ctx) {
   for (const id of readDeletedSessionIds()) removeSessionProjectionCache(id)
   void cleanupOrphanRegistrations(ctx)
+  let recovery
+  const ensureRecovered = () => {
+    if (recovery === undefined) {
+      recovery = recoverHomeRelocations(ctx).catch(error => {
+        warn(ctx, '启动时检查目录迁移失败：', errorMessage(error))
+        return { applied: [], skipped: [] }
+      })
+    }
+    return recovery
+  }
+  void ensureRecovered()
   async function handler(req, res) {
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
@@ -777,8 +1014,10 @@ export function apply(ctx) {
       const method = (req.method ?? 'GET').toUpperCase()
 
       if (method === 'GET' && sub === '/state') {
+        await ensureRecovered()
         const [sessions] = await Promise.all([sessionViews(ctx)])
-        sendJson(res, 200, { ok: true, workspaces: workspaceViews(ctx), missingDirectories: missingDirectories(workspaceViews(ctx), isDirectory), sessions })
+        const workspaces = workspaceViews(ctx)
+        sendJson(res, 200, { ok: true, workspaces, missingDirectories: missingDirectories(workspaces, isDirectory), sessions })
         return
       }
       if (method === 'GET' && sub === '/tabs') {
@@ -831,12 +1070,12 @@ export function apply(ctx) {
       }
       if (method === 'POST' && sub === '/workspace/relocate') {
         const body = await readJsonBody(req)
-        sendJson(res, 200, { ok: true, ...(await queueRootRelocation(ctx, body.workspaceId, body.oldRoot, body.newRoot)) })
+        sendJson(res, 200, { ok: true, ...(await relocateWorkspaceRoot(ctx, body.workspaceId, body.oldRoot, body.newRoot)) })
         return
       }
       if (method === 'POST' && sub === '/session/relocate') {
         const body = await readJsonBody(req)
-        sendJson(res, 200, { ok: true, ...(await queueSessionRelocation(ctx, body.sessionId, body.toCwd)) })
+        sendJson(res, 200, { ok: true, ...(await relocateSessionNow(ctx, body.sessionId, body.toCwd)) })
         return
       }
       if (method === 'POST' && sub === '/workspace/rename') {
@@ -897,4 +1136,4 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler }))
 }
 
-export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache, readTabsClosedAll, writeTabsClosedAll }
+export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache, readTabsClosedAll, writeTabsClosedAll, readSessionDirectoryState, writeSessionDirectoryState }

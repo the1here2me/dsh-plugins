@@ -63,6 +63,41 @@ export function planRootRelocation({ workspaces, workspaceId, oldRoot, newRoot, 
   return { workspaceId, oldRoot: oldAbs, newRoot: newAbs, sessions: sessionsPlan }
 }
 
+/**
+ * Detect the common "DSH_HOME was moved" case without guessing arbitrary
+ * filesystem locations. A missing bound directory is a candidate only when a
+ * directory with the same basename exists directly under the current
+ * DSH_HOME. Ambiguous or already-bound candidates are left for manual
+ * relocation.
+ */
+export function planHomeRelocations({ workspaces = [], home, existsDirectory = () => false }) {
+  if (typeof home !== 'string' || home.trim().length === 0) return []
+  const homeAbs = path.resolve(home)
+  const bound = new Set()
+  const candidates = []
+  for (const workspace of workspaces) {
+    for (const entry of workspace.directories ?? []) bound.add(pathKey(entry.path))
+  }
+  for (const workspace of workspaces) {
+    for (const entry of workspace.directories ?? []) {
+      const oldAbs = path.resolve(entry.path)
+      if (existsDirectory(oldAbs)) continue
+      const name = path.basename(oldAbs)
+      if (name.length === 0 || name === '.' || name === '..') continue
+      const newAbs = path.join(homeAbs, name)
+      if (pathKey(oldAbs) === pathKey(newAbs) || bound.has(pathKey(newAbs))) continue
+      if (!existsDirectory(newAbs) || !matchesRelocatedRoot(oldAbs, newAbs)) continue
+      candidates.push({ workspaceId: workspace.id, title: workspace.title, oldRoot: oldAbs, newRoot: newAbs })
+    }
+  }
+  const counts = new Map()
+  for (const item of candidates) {
+    const key = pathKey(item.newRoot)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return candidates.filter(item => counts.get(pathKey(item.newRoot)) === 1)
+}
+
 /** Session-only relocation target; callers require an idle closed session. */
 export function planSessionRelocation({ session, newDirectory }) {
   if (session.running === true) throw new Error('会话正在运行，请先停止再更换目录')
