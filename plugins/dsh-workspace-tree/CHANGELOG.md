@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.16] - 2026-12-20
+
+### Fixed
+
+- Only intercept workspace switching calls that carry both an explicit workspaceId and native options while the active session is a blank draft. Calls without options (including the top New session button) always go straight to the recovered native method.
+
 ## [1.3.15] - 2026-12-20
 
 ### Fixed
