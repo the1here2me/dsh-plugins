@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0] - 2026-12-20
+
+### Changed
+
+- Removed hard-coded service port matching. The loopback port is now a live setting (`servicePort`, default `18900`, valid `1024–65535`); changing it while the service is wanted automatically restarts the child on the new port.
+- Route status, health URL, and provider matching are derived from the configured local endpoint, not a fixed literal address. The daemon receives the port through its environment from the plugin configuration.
+- Bind address deliberately remains loopback-only for credential safety.
+
 ## [2.0.1] - 2026-12-20
 
 ### Fixed

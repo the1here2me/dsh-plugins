@@ -26,6 +26,8 @@ window.__ModuleLoader__.load({
       serviceDelete: '删除服务',
       serviceDeleteHint: '删除会停止服务并关闭随 DSH 自动启动，插件目录之外没有残留。',
       serviceStoppedWarning: '服务已停止；如果 DSH 模型地址指向本机端口，请重新启动服务或把模型地址恢复为上游地址。',
+      portLabel: '本地服务端口',
+      portHelp: '默认 18900，可改为 1024–65535。被占用时请换端口保存；同时把 DSH 模型的请求地址改成相同端口。',
       privacy: '两个地址只保存在本机 DSH profile，不会写入插件源码；留空两项即可停用。',
       websiteLabel: '官网地址',
       apiLabel: 'API 地址',
@@ -65,6 +67,8 @@ window.__ModuleLoader__.load({
       serviceDelete: 'Delete service',
       serviceDeleteHint: 'Delete stops the service and disables auto-start. Nothing remains outside the plugin directory.',
       serviceStoppedWarning: 'Service is stopped. If the DSH model address points at the local port, start the service again or restore the upstream address.',
+      portLabel: 'Local service port',
+      portHelp: 'Default 18900; choose any integer from 1024 to 65535. If occupied, save a new port and use the same port in the DSH model request address.',
       privacy: 'Both addresses are stored only in this local DSH profile and never in plugin source. Leave both empty to disable.',
       websiteLabel: 'Official website address',
       apiLabel: 'API address',
@@ -145,8 +149,10 @@ window.__ModuleLoader__.load({
       const t = props.t
       const [website, setWebsite] = useState('')
       const [api, setApi] = useState('')
+      const [port, setPort] = useState('18900')
       const [savedWebsite, setSavedWebsite] = useState('')
       const [savedApi, setSavedApi] = useState('')
+      const [savedPort, setSavedPort] = useState('18900')
       const [matchedProviders, setMatchedProviders] = useState(null)
       const [localProviders, setLocalProviders] = useState(0)
       const [service, setService] = useState(null)
@@ -161,10 +167,13 @@ window.__ModuleLoader__.load({
       const applyState = useCallback(data => {
         const nextWebsite = typeof data.websiteUrl === 'string' ? data.websiteUrl : ''
         const nextApi = typeof data.apiUrl === 'string' ? data.apiUrl : ''
+        const nextPort = Number.isInteger(data.servicePort) ? String(data.servicePort) : '18900'
         setWebsite(nextWebsite)
         setApi(nextApi)
+        setPort(nextPort)
         setSavedWebsite(nextWebsite)
         setSavedApi(nextApi)
+        setSavedPort(nextPort)
         setMatchedProviders(typeof data.matchedProviders === 'number' ? data.matchedProviders : null)
         setLocalProviders(typeof data.localProviders === 'number' ? data.localProviders : 0)
         setService(data.service ?? null)
@@ -192,7 +201,7 @@ window.__ModuleLoader__.load({
         return () => { mounted.current = false; clearInterval(timer) }
       }, [load])
 
-      const dirty = website.trim() !== savedWebsite.trim() || api.trim() !== savedApi.trim()
+      const dirty = website.trim() !== savedWebsite.trim() || api.trim() !== savedApi.trim() || port.trim() !== savedPort.trim()
       const clearFeedback = () => { setNotice(null); setSaveError(null) }
 
       const save = useCallback(async event => {
@@ -202,7 +211,7 @@ window.__ModuleLoader__.load({
         setSaveError(null)
         setNotice(null)
         try {
-          const data = await request('/settings', { method: 'POST', body: JSON.stringify({ websiteUrl: website.trim(), apiUrl: api.trim() }) })
+          const data = await request('/settings', { method: 'POST', body: JSON.stringify({ websiteUrl: website.trim(), apiUrl: api.trim(), servicePort: Number(port.trim()) }) })
           if (!mounted.current) return
           applyState(data)
           setNotice(t('saved'))
@@ -211,7 +220,7 @@ window.__ModuleLoader__.load({
         } finally {
           if (mounted.current) setBusy(false)
         }
-      }, [api, applyState, busy, dirty, t, website])
+      }, [api, applyState, busy, dirty, port, t, website])
 
       const serviceAction = useCallback(async action => {
         if (serviceBusy !== '') return
@@ -273,13 +282,17 @@ window.__ModuleLoader__.load({
         h('form', { className: 'rp-card', onSubmit: event => void save(event) },
           field('website', 'websiteLabel', website, setWebsite, 'websitePlaceholder'),
           field('api', 'apiLabel', api, setApi, 'apiPlaceholder'),
+          h('div', { className: 'rp-field', key: 'port' },
+            h('label', { className: 'rp-label', htmlFor: 'rp-service-port' }, t('portLabel')),
+            h('input', { id: 'rp-service-port', name: 'servicePort', className: 'rp-input', type: 'number', min: 1024, max: 65535, step: 1, value: port, disabled: busy, onChange: event => { setPort(event.target.value); clearFeedback() } }),
+            h('p', { className: 'rp-helper' }, t('portHelp'))),
           h('p', { id: 'rp-address-helper', className: 'rp-helper' }, t('helper')),
           h('p', { id: 'rp-address-protocol', className: 'rp-helper' }, t('protocol')),
           h('p', { id: 'rp-address-privacy', className: 'rp-privacy' }, t('privacy')),
           dirty ? h('p', { className: 'rp-dirty', role: 'status' }, t('dirty')) : null,
           h('div', { className: 'rp-actions' },
             h('button', { type: 'submit', className: 'rp-btn rp-btn-primary', disabled: busy || !dirty }, busy ? t('saving') : t('save')),
-            h('button', { type: 'button', className: 'rp-btn', disabled: busy || (website.length === 0 && api.length === 0), onClick: () => { setWebsite(''); setApi(''); clearFeedback() } }, t('clear'))),
+            h('button', { type: 'button', className: 'rp-btn', disabled: busy || (website.length === 0 && api.length === 0 && port === '18900'), onClick: () => { setWebsite(''); setApi(''); setPort('18900'); clearFeedback() } }, t('clear'))),
           saveError !== null ? h('p', { className: 'rp-status rp-status-error', role: 'alert' }, `${t('saveError')}：${saveError}`) : null,
           notice !== null ? h('p', { className: 'rp-status rp-status-active', role: 'status' }, notice) : null),
         h('p', { className: `rp-status${routeActive ? ' rp-status-active' : enabled ? ' rp-status-warn' : ''}`, role: 'status' }, statusText),

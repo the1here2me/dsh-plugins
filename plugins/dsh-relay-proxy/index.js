@@ -15,14 +15,16 @@ export const inject = ['webServer']
 
 const editable = schema => schema.extra('volatile', true)
 const SETTINGS_ROUTE = '/__dsh-relay-proxy-settings'
-const SERVICE_PORT = 18900
+const DEFAULT_SERVICE_PORT = 18900
+const SERVICE_HOST = '127.0.0.1'
 const DAEMON_PATH = fileURLToPath(new URL('./relay-daemon.mjs', import.meta.url))
-const PORT_URL = 'http:' + '//127.0.0.1:' + SERVICE_PORT
+const serviceUrl = port => 'http:' + '//' + SERVICE_HOST + ':' + port
 
 export const Config = z.object({
   websiteUrl: editable(z.string().default('').description('官网地址：仅保存在本机并用于标识，不参与请求，也不会被插件主动访问。')),
   apiUrl: editable(z.string().default('').description('API 地址：本地中转服务转发到此上游；直连时也用于匹配该路由的返回 usage。')),
   serviceEnabled: editable(z.boolean().default(true).description('随 DSH 自动启动本地中转服务；仅监听本机回环端口，插件停用或 DSH 退出时自动停止。')),
+  servicePort: editable(z.number().min(1024).max(65535).default(DEFAULT_SERVICE_PORT).description('本地中转服务端口（1024–65535）。端口被占用时修改并保存会自动用新端口重启服务。')),
 })
 
 /** Read either a live volatile Config field or a plain value. */
@@ -73,16 +75,20 @@ export function apply(ctx, config) {
     apiUrl: typeof fieldValue(config?.apiUrl) === 'string' ? fieldValue(config.apiUrl) : '',
   }
   let savedEnabled = typeof fieldValue(config?.serviceEnabled) === 'boolean' ? fieldValue(config.serviceEnabled) : true
+  const validPort = value => Number.isInteger(value) && value >= 1024 && value <= 65535
+  let savedPort = validPort(fieldValue(config?.servicePort)) ? fieldValue(config.servicePort) : DEFAULT_SERVICE_PORT
   const current = () => ({
     websiteUrl: typeof fieldValue(config?.websiteUrl) === 'string' ? fieldValue(config.websiteUrl) : saved.websiteUrl,
     apiUrl: typeof fieldValue(config?.apiUrl) === 'string' ? fieldValue(config.apiUrl) : saved.apiUrl,
+    servicePort: validPort(fieldValue(config?.servicePort)) ? fieldValue(config.servicePort) : savedPort,
   })
   const enabled = () => typeof fieldValue(config?.serviceEnabled) === 'boolean' ? fieldValue(config.serviceEnabled) : savedEnabled
   const providerCount = url => configuredRelayProviders(ctx.get('settings'), url).size
-  const localProviderCount = () => providerCount(PORT_URL)
+  const localProviderCount = () => providerCount(serviceUrl(activePort ?? current().servicePort))
 
   let child = null
   let ready = false
+  let activePort = null
   let wanted = false
   let disposed = false
   let serviceError = null
@@ -95,8 +101,8 @@ export function apply(ctx, config) {
     running: child !== null && ready && child.connected,
     pid: child !== null && ready ? child.pid : null,
     host: '127.0.0.1',
-    port: SERVICE_PORT,
-    url: PORT_URL,
+    port: activePort ?? current().servicePort,
+    url: serviceUrl(activePort ?? current().servicePort),
     error: serviceError,
     lifetime: 'plugin-ipc',
   })
@@ -112,6 +118,7 @@ export function apply(ctx, config) {
     if (restartTimer !== null) { clearTimeout(restartTimer); restartTimer = null }
     const proc = child
     ready = false
+    activePort = null
     if (proc === null) return
     await new Promise(resolve => {
       let finished = false
@@ -132,6 +139,8 @@ export function apply(ctx, config) {
     if (starting !== null) return starting
     const apiUrl = current().apiUrl
     if (endpointKey(apiUrl) === null) { serviceError = '请先保存有效的 API 地址'; wanted = false; return Promise.resolve(serviceState()) }
+    const servicePort = current().servicePort
+    if (!validPort(servicePort)) { serviceError = '本地服务端口无效'; wanted = false; return Promise.resolve(serviceState()) }
     serviceError = null
     starting = new Promise(resolve => {
       let settled = false
@@ -140,7 +149,7 @@ export function apply(ctx, config) {
       try {
         proc = spawn(process.execPath, [DAEMON_PATH], {
           cwd: fileURLToPath(new URL('.', import.meta.url)),
-          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', RELAY_PORT: String(SERVICE_PORT), RELAY_UPSTREAM_URL: apiUrl },
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', RELAY_HOST: SERVICE_HOST, RELAY_PORT: String(servicePort), RELAY_UPSTREAM_URL: apiUrl },
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, detached: false,
         })
       } catch { serviceError = '无法启动本地服务'; wanted = false; starting = null; finish(); return }
@@ -149,7 +158,7 @@ export function apply(ctx, config) {
       const startupTimer = setTimeout(() => { if (!ready) { serviceError = '本地服务启动超时'; wanted = false; try { proc.kill() } catch { /* gone */ } finish() } }, 5000)
       startupTimer.unref?.()
       proc.on('message', message => {
-        if (message?.type === 'ready') { ready = true; clearTimeout(startupTimer); finish() }
+        if (message?.type === 'ready') { ready = true; activePort = Number(message.port); clearTimeout(startupTimer); finish() }
         else if (message?.type === 'error') { serviceError = message.message || '本地服务启动失败'; wanted = false; clearTimeout(startupTimer); finish() }
       })
       proc.on('error', () => { serviceError = '本地服务进程错误'; wanted = false; clearTimeout(startupTimer); finish() })
@@ -198,10 +207,13 @@ export function apply(ctx, config) {
         if (method === 'POST' && sub === '/settings') {
           const body = await readJsonBody(req)
           if (typeof body.websiteUrl !== 'string' || typeof body.apiUrl !== 'string') throw new Error('请填写官网地址和 API 地址')
-          const values = validateRelayAddresses(body.websiteUrl, body.apiUrl)
+          const port = body.servicePort === undefined ? current().servicePort : Number(body.servicePort)
+          if (!validPort(port)) throw new Error('本地服务端口必须是 1024–65535 的整数')
+          const values = { ...validateRelayAddresses(body.websiteUrl, body.apiUrl), servicePort: port }
           const wasWanted = wanted
           await persist(values)
           saved = values
+          savedPort = port
           if (wasWanted) {
             await stopService()
             if (endpointKey(values.apiUrl) !== null) await startService()

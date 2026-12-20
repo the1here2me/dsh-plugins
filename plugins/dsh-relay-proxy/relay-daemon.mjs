@@ -138,7 +138,8 @@ export function createRelayServer({ upstream, port = 18900, host = '127.0.0.1', 
 async function main() {
   const upstream = process.env.RELAY_UPSTREAM_URL
   const port = Number(process.env.RELAY_PORT ?? 18900)
-  if (typeof upstream !== 'string' || upstream.length === 0 || !Number.isInteger(port) || port < 1 || port > 65535) {
+  const host = process.env.RELAY_HOST ?? '127.0.0.1'
+  if (typeof upstream !== 'string' || upstream.length === 0 || !Number.isInteger(port) || port < 1 || port > 65535 || !['127.0.0.1', '::1', 'localhost'].includes(host)) {
     process.send?.({ type: 'error', message: 'invalid service configuration' })
     process.exit(2)
   }
@@ -159,7 +160,7 @@ async function main() {
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
   try {
-    server = createRelayServer({ upstream, port, onListen: address => report({ type: 'ready', host: '127.0.0.1', port: address.port }), onError: error => { report({ type: 'error', message: error?.code === 'EADDRINUSE' ? 'port already in use' : 'service listen failed' }); process.exit(3) } })
+    server = createRelayServer({ upstream, port, host, onListen: address => report({ type: 'ready', host, port: address.port }), onError: error => { report({ type: 'error', message: error?.code === 'EADDRINUSE' ? 'port already in use' : 'service listen failed' }); process.exit(3) } })
   } catch {
     report({ type: 'error', message: 'invalid upstream address' })
     process.exit(2)
