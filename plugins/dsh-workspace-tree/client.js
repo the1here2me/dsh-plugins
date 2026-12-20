@@ -387,7 +387,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [restorePos, setRestorePos] = useState({ left: 0, top: 0 })
       const [overflowIds, setOverflowIds] = useState([])
       const [rect, setRect] = useState(null)
-      const [windowFocused, setWindowFocused] = useState(() => typeof document !== 'undefined' && document.hasFocus())
+      const [windowFocused, setWindowFocused] = useState(true)
       const [prefsLoaded, setPrefsLoaded] = useState(false)
       const barRef = useRef(null)
       const stripRef = useRef(null)

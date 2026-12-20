@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.25] - 2026-12-20
+
+### Fixed
+
+- Initialize the tab foreground state as focused instead of trusting `document.hasFocus()` during an Electron hot reload or background load. A frontmost DSH window now renders the active tab blue immediately; actual window blur or a hidden document switches it back to gray.
+
 ## [1.3.24] - 2026-12-20
 
 ### Fixed
