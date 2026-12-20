@@ -891,6 +891,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [popover, setPopover] = useState(null)
       const [nativeMenuOpen, setNativeMenuOpen] = useState(false)
       const menuWasOpen = useRef(false)
+      const nativeMenuOpenRef = useRef(false)
+      nativeMenuOpenRef.current = nativeMenuOpen
       const [dialog, setDialog] = useState(null)
       const [picker, setPicker] = useState(null)
       const [actionBusy, setActionBusy] = useState(false)
@@ -1184,8 +1186,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const scheduleHide = useCallback(() => {
         clearHideTimer()
         hideTimer.current = setTimeout(() => {
-          setPopover(current => current?.pinned === true ? current : null)
           hideTimer.current = null
+          if (nativeMenuOpenRef.current) return
+          setPopover(current => current?.pinned === true ? current : null)
         }, 200)
       }, [clearHideTimer])
       const showPopover = useCallback((event, path, title, pinned = false, workspaceId = null) => {

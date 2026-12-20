@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.8] - 2026-12-20
+
+### Fixed
+
+- Suppressing the hover popover while a native menu is active causes its `mouseleave` handler to schedule the 200ms hide timer. That timer now exits while a native menu is open. The popover stays mounted until the native menu closes, preventing the menu from disappearing with it.
+
 ## [1.3.7] - 2026-12-20
 
 ### Fixed
