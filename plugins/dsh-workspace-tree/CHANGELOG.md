@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.14] - 2026-12-20
+
+### Fixed
+
+- Suppress hover/click popover creation while a native context menu is open. Moving the pointer from the menu onto a session-count badge no longer opens the hover list behind or over the menu.
+
 ## [1.3.13] - 2026-12-20
 
 ### Fixed

@@ -1205,6 +1205,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }, 200)
       }, [clearHideTimer])
       const showPopover = useCallback((event, path, title, pinned = false, workspaceId = null) => {
+        if (nativeMenuOpenRef.current) return
         clearHideTimer()
         const rect = event.currentTarget.getBoundingClientRect()
         const width = 284
