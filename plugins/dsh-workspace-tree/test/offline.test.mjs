@@ -251,7 +251,7 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.3.3')
+  assert.equal(manifest.version, '1.3.4')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
@@ -265,6 +265,9 @@ try {
   assert.doesNotMatch(clientSource, /resolve: target => \{\s*const v = target\.value/)
   assert.match(clientSource, /\.wt-popover\{position:fixed;z-index:1090;/)
   assert.match(clientSource, /\.wt-tabs-restore\{position:fixed;z-index:1080;/)
+  assert.match(clientSource, /--dsw-menu-surface-fill/)
+  assert.match(clientSource, /--dsw-elevation-prominent/)
+  assert.match(clientSource, /background:var\(--dsw-alias-markdown-tag\)/)
   const { matchesRelocatedRoot, planRootRelocation, planSessionRelocation, rebasePath, isWithin, missingDirectories, sessionsBoundToWorkspace } = await import('../relocate.js')
   const oldRoot = 'D:\\Work\\A'
   const newRoot = 'E:\\Work\\A'

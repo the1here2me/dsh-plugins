@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.4] - 2026-12-20
+
+### Changed
+
+- Session-count hover card now uses DSH's native menu surface tokens (`--dsw-menu-surface-fill`, `--dsw-menu-backdrop-filter`, `--dsw-elevation-prominent`, `--dsw-radius-lg`), compact 4px padding, 34px rows, native hover fill and secondary typography.
+- Top session tabs now follow the native dock tab design: borderless inactive tabs, active tag fill (`--dsw-alias-markdown-tag`), 28px height, native radius and typography, and a close control revealed on hover/focus/active instead of a permanent boxed button.
+
 ## [1.3.3] - 2026-12-20
 
 ### Fixed
