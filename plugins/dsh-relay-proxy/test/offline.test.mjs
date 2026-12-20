@@ -9,7 +9,7 @@ import {
   normalizeRelayUsage,
   relayContextWindow,
 } from '../usage.js'
-import { normalizeAnthropicUsage, normalizeUsageTree, transformSseLine } from '../relay-daemon.mjs'
+import { createRelayServer, normalizeAnthropicUsage, normalizeOpenAIUsage, normalizeUsageTree, transformSseLine, upstreamRequestPath } from '../relay-daemon.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -21,7 +21,7 @@ const usage = read('usage.js')
 
 // Public package identity and files: generic name, no shipped endpoint literals.
 assert.equal(pkg.name, 'dsh-relay-proxy')
-assert.equal(pkg.version, '2.1.1')
+assert.equal(pkg.version, '2.2.0')
 assert.equal(pkg.license, 'MIT')
 assert.equal(pkg.repository.directory, 'plugins/dsh-relay-proxy')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
@@ -62,6 +62,8 @@ assert.match(host, /configuredRelayProviders\(settings, apiUrl\)/)
 assert.match(host, /relayContextWindow\(settings, apiUrl, options\.provider, options\.model\)/)
 assert.match(host, /relay-daemon\.mjs/)
 assert.match(host, /RELAY_UPSTREAM_URL: apiUrl/)
+assert.match(host, /RELAY_PROTOCOL: current\(\)\.protocol/)
+assert.match(host, /protocol: editable\(z\.string\(\)\.default\('anthropic'\)/)
 assert.match(host, /proc\.disconnect\(\)/)
 assert.match(host, /\/service\/start/)
 assert.match(host, /\/service\/stop/)
@@ -81,7 +83,9 @@ assert.match(client, /ctx\.locale\.register\(NS, dictionaries\)/)
 assert.match(client, /nav: '中转代理'/)
 assert.match(client, /websiteLabel: '官网地址'/)
 assert.match(client, /apiLabel: 'API 地址'/)
-assert.match(client, /JSON\.stringify\(\{ websiteUrl: website\.trim\(\), apiUrl: api\.trim\(\), servicePort: Number\(port\.trim\(\)\) \}\)/)
+assert.match(client, /JSON\.stringify\(\{ websiteUrl: website\.trim\(\), apiUrl: api\.trim\(\), servicePort: Number\(port\.trim\(\)\), protocol \}\)/)
+assert.match(client, /h\('select', \{ id: 'rp-adapter', name: 'protocol'/)
+assert.match(client, /value: 'anthropic'[\s\S]*value: 'openai'/)
 assert.match(client, /role: 'alert'/)
 assert.match(client, /role: 'status'/)
 assert.doesNotMatch(client, /^\s*import\s/m)
@@ -251,6 +255,25 @@ const parsedWire = JSON.parse(wire.slice(6))
 assert.equal(parsedWire.message.usage.input_tokens, 415)
 assert.equal(parsedWire.message.usage.cache_read_input_tokens, 716_970)
 assert.equal(transformSseLine('event: message_start'), 'event: message_start')
+
+// OpenAI usage stays inclusive in prompt_tokens. DSH/pi-ai splits cached_tokens itself.
+const openaiUsage = { prompt_tokens: 1475, completion_tokens: 12, total_tokens: 1487, prompt_tokens_details: { cached_tokens: 1408 } }
+assert.equal(normalizeOpenAIUsage(openaiUsage), false)
+assert.deepEqual(openaiUsage, { prompt_tokens: 1475, completion_tokens: 12, total_tokens: 1487, prompt_tokens_details: { cached_tokens: 1408 } }, 'OpenAI prompt_tokens is not subtracted')
+const nativeOpenAI = { prompt_tokens: 1475, completion_tokens: 12, total_tokens: 1487, prompt_cache_hit_tokens: 1408 }
+assert.equal(normalizeOpenAIUsage(nativeOpenAI), true)
+assert.deepEqual(nativeOpenAI.prompt_tokens_details, { cached_tokens: 1408 })
+assert.equal(nativeOpenAI.prompt_tokens, 1475)
+const openaiChunk = { choices: [], usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120, prompt_cache_hit_tokens: 80 } }
+const openaiWire = JSON.parse(transformSseLine('data: ' + JSON.stringify(openaiChunk), 'openai').slice(6))
+assert.equal(openaiWire.usage.prompt_tokens_details.cached_tokens, 80)
+assert.equal(openaiWire.usage.prompt_tokens, 100)
+assert.equal(transformSseLine('data: ' + JSON.stringify(event), 'openai'), 'data: ' + JSON.stringify(event), 'Anthropic usage is untouched in OpenAI mode')
+assert.equal(upstreamRequestPath('', '/chat/completions', 'openai'), '/v1/chat/completions')
+assert.equal(upstreamRequestPath('', '/v1/chat/completions?trace=1', 'openai'), '/v1/chat/completions?trace=1')
+assert.equal(upstreamRequestPath('/v1', '/v1/chat/completions', 'openai'), '/v1/chat/completions')
+assert.equal(upstreamRequestPath('', '/v1/messages?beta=true', 'anthropic'), '/v1/messages?beta=true')
+assert.throws(() => createRelayServer({ upstream: HTTPS + 'api.example.test', protocol: 'invalid' }))
 assert.equal(transformSseLine('data: {"type":"content_block_delta","delta":{"text":"unchanged"}}'), 'data: {"type":"content_block_delta","delta":{"text":"unchanged"}}')
 assert.equal(normalizeUsageTree({ message: { usage: { input_tokens: 1_000, cache_read_input_tokens: 900, output_tokens: 2 } } }), true)
 

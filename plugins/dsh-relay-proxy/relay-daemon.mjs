@@ -18,24 +18,37 @@ export function normalizeAnthropicUsage(usage) {
   return true
 }
 
-export function normalizeUsageTree(value) {
+/** Fill the standard OpenAI cached-token field when an upstream only returns DeepSeek's native cache counters. Never subtract prompt_tokens: OpenAI already reports uncached + cached there. */
+export function normalizeOpenAIUsage(usage) {
+  if (usage === null || typeof usage !== 'object' || !Number.isFinite(usage.prompt_tokens)) return false
+  const cached = usage.prompt_tokens_details?.cached_tokens
+  if (Number.isFinite(cached)) return false
+  const nativeHit = usage.prompt_cache_hit_tokens
+  if (!Number.isFinite(nativeHit) || nativeHit < 0 || nativeHit > usage.prompt_tokens) return false
+  if (usage.prompt_tokens_details === undefined || usage.prompt_tokens_details === null) usage.prompt_tokens_details = {}
+  if (typeof usage.prompt_tokens_details !== 'object' || Array.isArray(usage.prompt_tokens_details)) return false
+  usage.prompt_tokens_details.cached_tokens = nativeHit
+  return true
+}
+
+export function normalizeUsageTree(value, protocol = 'anthropic') {
   let changed = false
   if (Array.isArray(value)) {
-    for (const item of value) if (normalizeUsageTree(item)) changed = true
+    for (const item of value) if (normalizeUsageTree(item, protocol)) changed = true
     return changed
   }
   if (value === null || typeof value !== 'object') return false
   for (const [key, child] of Object.entries(value)) {
     if (key === 'usage' && child !== null && typeof child === 'object') {
-      if (normalizeAnthropicUsage(child)) changed = true
+      if (protocol === 'openai' ? normalizeOpenAIUsage(child) : normalizeAnthropicUsage(child)) changed = true
     } else if (child !== null && typeof child === 'object') {
-      if (normalizeUsageTree(child)) changed = true
+      if (normalizeUsageTree(child, protocol)) changed = true
     }
   }
   return changed
 }
 
-export function transformSseLine(line) {
+export function transformSseLine(line, protocol = 'anthropic') {
   const eol = line.endsWith('\r') ? '\r' : ''
   const clean = eol ? line.slice(0, -1) : line
   if (!clean.startsWith('data:')) return line
@@ -43,8 +56,17 @@ export function transformSseLine(line) {
   if (payload.length === 0 || !payload.includes('"usage"')) return line
   let parsed
   try { parsed = JSON.parse(payload) } catch { return line }
-  if (!normalizeUsageTree(parsed)) return line
+  if (!normalizeUsageTree(parsed, protocol)) return line
   return `data: ${JSON.stringify(parsed)}${eol}`
+}
+
+/** Resolve the upstream path for the selected protocol without duplicating an existing version prefix. */
+export function upstreamRequestPath(basePath, requestUrl, protocol = 'anthropic') {
+  const incoming = new URL(requestUrl?.startsWith('/') ? requestUrl : `/${requestUrl ?? ''}`, 'http:' + '//relay.invalid')
+  let pathname = incoming.pathname
+  if (protocol === 'openai' && /^\/(?:chat\/completions|completions|responses|models)$/.test(pathname)) pathname = '/v1' + pathname
+  if (/\/v1$/.test(basePath) && /^\/v1(?:\/|$)/.test(pathname)) pathname = pathname.slice(3) || '/'
+  return basePath + pathname + incoming.search
 }
 
 function loopback(req) {
@@ -58,16 +80,17 @@ function sendJson(res, status, value) {
   res.end(body)
 }
 
-export function createRelayServer({ upstream, port = 18900, host = '127.0.0.1', onListen, onError } = {}) {
+export function createRelayServer({ upstream, port = 18900, host = '127.0.0.1', protocol = 'anthropic', onListen, onError } = {}) {
   const targetBase = new URL(upstream)
   if (targetBase.protocol !== 'https:' && targetBase.protocol !== 'http:') throw new Error('unsupported upstream protocol')
+  if (protocol !== 'anthropic' && protocol !== 'openai') throw new Error('unsupported relay protocol')
   const basePath = targetBase.pathname.replace(/\/$/, '')
   const server = http.createServer((req, res) => {
     if (!loopback(req)) { sendJson(res, 403, { error: 'loopback only' }); return }
-    if (req.method === 'GET' && req.url === '/__relay/health') { sendJson(res, 200, { ok: true, service: 'dsh-relay-proxy' }); return }
+    if (req.method === 'GET' && req.url === '/__relay/health') { sendJson(res, 200, { ok: true, service: 'dsh-relay-proxy', protocol }); return }
     if (req.method === 'CONNECT') { sendJson(res, 405, { error: 'CONNECT is not supported' }); return }
     let target
-    try { target = new URL(basePath + (req.url?.startsWith('/') ? req.url : `/${req.url ?? ''}`), targetBase.origin) } catch { sendJson(res, 400, { error: 'bad request target' }); return }
+    try { target = new URL(upstreamRequestPath(basePath, req.url, protocol), targetBase.origin) } catch { sendJson(res, 400, { error: 'bad request target' }); return }
     const headers = { ...req.headers }
     for (const name of ['host', 'connection', 'content-length', 'accept-encoding', 'transfer-encoding', 'keep-alive', 'proxy-connection', 'upgrade']) delete headers[name]
     const transport = target.protocol === 'https:' ? https : http
@@ -96,12 +119,12 @@ export function createRelayServer({ upstream, port = 18900, host = '127.0.0.1', 
           while ((index = pending.indexOf('\n')) >= 0) {
             const line = pending.slice(0, index)
             pending = pending.slice(index + 1)
-            res.write(transformSseLine(line) + '\n')
+            res.write(transformSseLine(line, protocol) + '\n')
           }
         })
         upstreamRes.on('end', () => {
           pending += decoder.decode()
-          if (pending.length > 0) res.write(transformSseLine(pending))
+          if (pending.length > 0) res.write(transformSseLine(pending, protocol))
           res.end()
         })
         upstreamRes.on('error', () => res.destroy())
@@ -113,7 +136,7 @@ export function createRelayServer({ upstream, port = 18900, host = '127.0.0.1', 
           let body = raw
           try {
             const parsed = JSON.parse(raw.toString('utf8'))
-            if (normalizeUsageTree(parsed)) body = Buffer.from(JSON.stringify(parsed))
+            if (normalizeUsageTree(parsed, protocol)) body = Buffer.from(JSON.stringify(parsed))
           } catch { /* pass malformed JSON through unchanged */ }
           responseHeaders['content-length'] = body.length
           res.writeHead(status, responseHeaders)
@@ -139,7 +162,8 @@ async function main() {
   const upstream = process.env.RELAY_UPSTREAM_URL
   const port = Number(process.env.RELAY_PORT ?? 18900)
   const host = process.env.RELAY_HOST ?? '127.0.0.1'
-  if (typeof upstream !== 'string' || upstream.length === 0 || !Number.isInteger(port) || port < 1 || port > 65535 || !['127.0.0.1', '::1', 'localhost'].includes(host)) {
+  const protocol = process.env.RELAY_PROTOCOL ?? 'anthropic'
+  if (typeof upstream !== 'string' || upstream.length === 0 || !Number.isInteger(port) || port < 1 || port > 65535 || !['127.0.0.1', '::1', 'localhost'].includes(host) || !['anthropic', 'openai'].includes(protocol)) {
     process.send?.({ type: 'error', message: 'invalid service configuration' })
     process.exit(2)
   }
@@ -160,7 +184,7 @@ async function main() {
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
   try {
-    server = createRelayServer({ upstream, port, host, onListen: address => report({ type: 'ready', host, port: address.port }), onError: error => { report({ type: 'error', message: error?.code === 'EADDRINUSE' ? 'port already in use' : 'service listen failed' }); process.exit(3) } })
+    server = createRelayServer({ upstream, port, host, protocol, onListen: address => report({ type: 'ready', host, port: address.port }), onError: error => { report({ type: 'error', message: error?.code === 'EADDRINUSE' ? 'port already in use' : 'service listen failed' }); process.exit(3) } })
   } catch {
     report({ type: 'error', message: 'invalid upstream address' })
     process.exit(2)

@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.0] - 2026-12-20
+
+### Added
+
+- Settings now include a protocol adapter dropdown: Anthropic (Messages) or OpenAI (Chat Completions). The selected mode is persisted in the local profile, passed to the relay child, shown by health/state, and changing it while running restarts the local service.
+
+### Changed
+
+- Anthropic mode keeps the existing disjoint-bucket correction for inclusive `input_tokens`. OpenAI mode never subtracts from `prompt_tokens`; it only fills `prompt_tokens_details.cached_tokens` from DeepSeek-native cache counters when the standard field is absent.
+- OpenAI mode maps unversioned `/chat/completions`, `/completions`, `/responses`, and `/models` to the upstream `/v1` routes and avoids duplicating `/v1` when the saved API address already includes it.
+- Direct `llm/stream` middleware normalization is limited to Anthropic mode; OpenAI usage is already reported in the shape pi-ai consumes, avoiding double normalization.
+
 ## [2.1.1] - 2026-12-20
 
 ### Fixed

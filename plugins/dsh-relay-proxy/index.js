@@ -25,6 +25,7 @@ export const Config = z.object({
   apiUrl: editable(z.string().default('').description('API 地址：本地中转服务转发到此上游；直连时也用于匹配该路由的返回 usage。')),
   serviceEnabled: editable(z.boolean().default(true).description('随 DSH 自动启动本地中转服务；仅监听本机回环端口，插件停用或 DSH 退出时自动停止。')),
   servicePort: editable(z.number().min(1024).max(65535).default(DEFAULT_SERVICE_PORT).description('本地中转服务端口（1024–65535）。端口被占用时修改并保存会自动用新端口重启服务。')),
+  protocol: editable(z.string().default('anthropic').description('转发适配协议：anthropic（Messages）或 openai（Chat Completions）。需与 DSH 模型 provider 的 api 保持对应。')),
 })
 
 /** Read either a live volatile Config field or a plain value. */
@@ -77,10 +78,13 @@ export function apply(ctx, config) {
   let savedEnabled = typeof fieldValue(config?.serviceEnabled) === 'boolean' ? fieldValue(config.serviceEnabled) : true
   const validPort = value => Number.isInteger(value) && value >= 1024 && value <= 65535
   let savedPort = validPort(fieldValue(config?.servicePort)) ? fieldValue(config.servicePort) : DEFAULT_SERVICE_PORT
+  const validProtocol = value => value === 'anthropic' || value === 'openai'
+  let savedProtocol = validProtocol(fieldValue(config?.protocol)) ? fieldValue(config.protocol) : 'anthropic'
   const current = () => ({
     websiteUrl: typeof fieldValue(config?.websiteUrl) === 'string' ? fieldValue(config.websiteUrl) : saved.websiteUrl,
     apiUrl: typeof fieldValue(config?.apiUrl) === 'string' ? fieldValue(config.apiUrl) : saved.apiUrl,
     servicePort: validPort(fieldValue(config?.servicePort)) ? fieldValue(config.servicePort) : savedPort,
+    protocol: validProtocol(fieldValue(config?.protocol)) ? fieldValue(config.protocol) : savedProtocol,
   })
   const enabled = () => typeof fieldValue(config?.serviceEnabled) === 'boolean' ? fieldValue(config.serviceEnabled) : savedEnabled
   const providerCount = url => configuredRelayProviders(ctx.get('settings'), url).size
@@ -105,6 +109,7 @@ export function apply(ctx, config) {
     url: serviceUrl(activePort ?? current().servicePort),
     error: serviceError,
     lifetime: 'plugin-ipc',
+    protocol: current().protocol,
   })
 
   const scheduleRestart = () => {
@@ -149,7 +154,7 @@ export function apply(ctx, config) {
       try {
         proc = spawn(process.execPath, [DAEMON_PATH], {
           cwd: fileURLToPath(new URL('.', import.meta.url)),
-          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', RELAY_HOST: SERVICE_HOST, RELAY_PORT: String(servicePort), RELAY_UPSTREAM_URL: apiUrl },
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', RELAY_HOST: SERVICE_HOST, RELAY_PORT: String(servicePort), RELAY_UPSTREAM_URL: apiUrl, RELAY_PROTOCOL: current().protocol },
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, detached: false,
         })
       } catch { serviceError = '无法启动本地服务'; wanted = false; starting = null; finish(); return }
@@ -184,7 +189,7 @@ export function apply(ctx, config) {
     const apiUrl = current().apiUrl
     const settings = ctx.get('settings')
     const providers = configuredRelayProviders(settings, apiUrl)
-    if (!providers.has(options?.provider)) return next()
+    if (current().protocol !== 'anthropic' || !providers.has(options?.provider)) return next()
     return normalizeRelayStream(next(), {
       model: options.model,
       contextWindow: relayContextWindow(settings, apiUrl, options.provider, options.model),
@@ -210,11 +215,14 @@ export function apply(ctx, config) {
           const port = body.servicePort === undefined ? current().servicePort : Number(body.servicePort)
           if (!validPort(port)) throw new Error('本地服务端口必须是 1024–65535 的整数')
           if (port !== current().servicePort && (ready || starting !== null)) throw new Error('本地服务正在运行，请先停止服务再修改端口')
-          const values = { ...validateRelayAddresses(body.websiteUrl, body.apiUrl), servicePort: port }
+          const protocol = body.protocol === undefined ? current().protocol : body.protocol
+          if (!validProtocol(protocol)) throw new Error('转发协议必须是 anthropic 或 openai')
+          const values = { ...validateRelayAddresses(body.websiteUrl, body.apiUrl), servicePort: port, protocol }
           const wasWanted = wanted
           await persist(values)
           saved = values
           savedPort = port
+          savedProtocol = protocol
           if (wasWanted) {
             await stopService()
             if (endpointKey(values.apiUrl) !== null) await startService()

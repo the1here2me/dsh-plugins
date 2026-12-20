@@ -10,6 +10,9 @@ DeepSeek Harness 的通用中转代理插件。**官网地址和 API 地址全�
 - DSH 模型配置的 API Key 保持不变，只需把请求地址改为本地中转地址。服务校验来源为回环后，把请求认证头原样转发到已填写的 API 地址；不读取、保存或打印密钥。
 - 服务在 HTTP/SSE 层改写 `message_start` / `message_delta` 的 usage，因此 DSH/pi-ai 收到的已是正确 usage，既避免压力翻倍，也避免 pi-ai 在归一化之前误判超窗。
 - 插件原有 `llm/stream` 中间件保留为直连兼容路径；当模型地址已指向本地端口时它不匹配，不会和本地服务重复处理。
+- 设置页可在“转发适配协议”选择 **Anthropic（Messages）** 或 **OpenAI（Chat Completions）**。前者对应 DSH 的 `api: anthropic-messages`、本地根地址；后者对应 `api: openai-completions`、本地根地址或加 `/v1`。切换并保存会自动重启本地服务。
+- Anthropic 模式继续把包含缓存的 `input_tokens` 拆成互斥桶；OpenAI 模式不扣减 `prompt_tokens`，只在上游缺少标准字段时把 `prompt_cache_hit_tokens` 补到 `prompt_tokens_details.cached_tokens`，由 DSH/pi-ai 使用标准 OpenAI 口径拆分。两种模式不混用，避免重复扣减。
+- OpenAI 模式会把 `/chat/completions` 等无版本路径映射到上游 `/v1/...`，并避免 API 地址已带 `/v1` 时重复拼接。切换协议不会自动修改 DSH 模型配置，provider 的 `api` 与 `baseURL` 必须与所选模式对应。
 
 ## 设置里填写两项地址
 

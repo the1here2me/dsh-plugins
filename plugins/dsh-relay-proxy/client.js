@@ -28,6 +28,10 @@ window.__ModuleLoader__.load({
       serviceStoppedWarning: '服务已停止；如果 DSH 模型地址指向本机端口，请重新启动服务或把模型地址恢复为上游地址。',
       portLabel: '本地服务端口',
       portHelp: '默认 18900，可改为 1024–65535。服务运行中端口已锁定：请先停止服务，再修改端口保存并启动；同时把 DSH 模型的请求地址改成相同端口。',
+      adapterLabel: '转发适配协议',
+      adapterHelp: 'Anthropic（Messages）适合 api: anthropic-messages，baseURL 填本地服务根地址；OpenAI（Chat Completions）适合 api: openai-completions，baseURL 可填根地址或加 /v1。切换模式会重启本地服务；DSH 模型 provider 的 api 与 baseURL 需使用对应格式。',
+      adapterAnthropic: 'Anthropic（Messages）',
+      adapterOpenai: 'OpenAI（Chat Completions）',
       privacy: '两个地址只保存在本机 DSH profile，不会写入插件源码；留空两项即可停用。',
       websiteLabel: '官网地址',
       apiLabel: 'API 地址',
@@ -69,6 +73,10 @@ window.__ModuleLoader__.load({
       serviceStoppedWarning: 'Service is stopped. If the DSH model address points at the local port, start the service again or restore the upstream address.',
       portLabel: 'Local service port',
       portHelp: 'Default 18900; choose any integer from 1024 to 65535. The port is locked while running: stop the service first, save the new port, then start it and update the DSH model address to the same port.',
+      adapterLabel: 'Relay protocol adapter',
+      adapterHelp: 'Anthropic (Messages) matches api: anthropic-messages with the local service root as baseURL. OpenAI (Chat Completions) matches api: openai-completions; baseURL may be the root or end in /v1. Changing the adapter restarts the local service. Keep the DSH model provider api and baseURL in the matching format.',
+      adapterAnthropic: 'Anthropic (Messages)',
+      adapterOpenai: 'OpenAI (Chat Completions)',
       privacy: 'Both addresses are stored only in this local DSH profile and never in plugin source. Leave both empty to disable.',
       websiteLabel: 'Official website address',
       apiLabel: 'API address',
@@ -150,9 +158,11 @@ window.__ModuleLoader__.load({
       const [website, setWebsite] = useState('')
       const [api, setApi] = useState('')
       const [port, setPort] = useState('18900')
+      const [protocol, setProtocol] = useState('anthropic')
       const [savedWebsite, setSavedWebsite] = useState('')
       const [savedApi, setSavedApi] = useState('')
       const [savedPort, setSavedPort] = useState('18900')
+      const [savedProtocol, setSavedProtocol] = useState('anthropic')
       const [matchedProviders, setMatchedProviders] = useState(null)
       const [localProviders, setLocalProviders] = useState(0)
       const [service, setService] = useState(null)
@@ -168,12 +178,15 @@ window.__ModuleLoader__.load({
         const nextWebsite = typeof data.websiteUrl === 'string' ? data.websiteUrl : ''
         const nextApi = typeof data.apiUrl === 'string' ? data.apiUrl : ''
         const nextPort = Number.isInteger(data.servicePort) ? String(data.servicePort) : '18900'
+        const nextProtocol = data.protocol === 'openai' ? 'openai' : 'anthropic'
         setWebsite(nextWebsite)
         setApi(nextApi)
         setPort(nextPort)
+        setProtocol(nextProtocol)
         setSavedWebsite(nextWebsite)
         setSavedApi(nextApi)
         setSavedPort(nextPort)
+        setSavedProtocol(nextProtocol)
         setMatchedProviders(typeof data.matchedProviders === 'number' ? data.matchedProviders : null)
         setLocalProviders(typeof data.localProviders === 'number' ? data.localProviders : 0)
         setService(data.service ?? null)
@@ -201,7 +214,7 @@ window.__ModuleLoader__.load({
         return () => { mounted.current = false; clearInterval(timer) }
       }, [load])
 
-      const dirty = website.trim() !== savedWebsite.trim() || api.trim() !== savedApi.trim() || port.trim() !== savedPort.trim()
+      const dirty = website.trim() !== savedWebsite.trim() || api.trim() !== savedApi.trim() || port.trim() !== savedPort.trim() || protocol !== savedProtocol
       const clearFeedback = () => { setNotice(null); setSaveError(null) }
 
       const save = useCallback(async event => {
@@ -211,7 +224,7 @@ window.__ModuleLoader__.load({
         setSaveError(null)
         setNotice(null)
         try {
-          const data = await request('/settings', { method: 'POST', body: JSON.stringify({ websiteUrl: website.trim(), apiUrl: api.trim(), servicePort: Number(port.trim()) }) })
+          const data = await request('/settings', { method: 'POST', body: JSON.stringify({ websiteUrl: website.trim(), apiUrl: api.trim(), servicePort: Number(port.trim()), protocol }) })
           if (!mounted.current) return
           applyState(data)
           setNotice(t('saved'))
@@ -220,7 +233,7 @@ window.__ModuleLoader__.load({
         } finally {
           if (mounted.current) setBusy(false)
         }
-      }, [api, applyState, busy, dirty, port, t, website])
+      }, [api, applyState, busy, dirty, port, protocol, t, website])
 
       const serviceAction = useCallback(async action => {
         if (serviceBusy !== '') return
@@ -282,6 +295,12 @@ window.__ModuleLoader__.load({
         h('form', { className: 'rp-card', onSubmit: event => void save(event) },
           field('website', 'websiteLabel', website, setWebsite, 'websitePlaceholder'),
           field('api', 'apiLabel', api, setApi, 'apiPlaceholder'),
+          h('div', { className: 'rp-field', key: 'protocol' },
+            h('label', { className: 'rp-label', htmlFor: 'rp-adapter' }, t('adapterLabel')),
+            h('select', { id: 'rp-adapter', name: 'protocol', className: 'rp-input', value: protocol, disabled: busy, onChange: event => { setProtocol(event.target.value === 'openai' ? 'openai' : 'anthropic'); clearFeedback() } },
+              h('option', { value: 'anthropic' }, t('adapterAnthropic')),
+              h('option', { value: 'openai' }, t('adapterOpenai'))),
+            h('p', { className: 'rp-helper' }, t('adapterHelp'))),
           h('div', { className: 'rp-field', key: 'port' },
             h('label', { className: 'rp-label', htmlFor: 'rp-service-port' }, t('portLabel')),
             h('input', { id: 'rp-service-port', name: 'servicePort', className: 'rp-input', type: 'number', min: 1024, max: 65535, step: 1, value: port, disabled: busy || service?.running === true, title: service?.running === true ? t('portHelp') : undefined, onChange: event => { setPort(event.target.value); clearFeedback() } }),
@@ -292,7 +311,7 @@ window.__ModuleLoader__.load({
           dirty ? h('p', { className: 'rp-dirty', role: 'status' }, t('dirty')) : null,
           h('div', { className: 'rp-actions' },
             h('button', { type: 'submit', className: 'rp-btn rp-btn-primary', disabled: busy || !dirty }, busy ? t('saving') : t('save')),
-            h('button', { type: 'button', className: 'rp-btn', disabled: busy || (website.length === 0 && api.length === 0 && port === '18900'), onClick: () => { setWebsite(''); setApi(''); setPort('18900'); clearFeedback() } }, t('clear'))),
+            h('button', { type: 'button', className: 'rp-btn', disabled: busy || (website.length === 0 && api.length === 0 && port === '18900' && protocol === 'anthropic'), onClick: () => { setWebsite(''); setApi(''); setPort('18900'); setProtocol('anthropic'); clearFeedback() } }, t('clear'))),
           saveError !== null ? h('p', { className: 'rp-status rp-status-error', role: 'alert' }, `${t('saveError')}：${saveError}`) : null,
           notice !== null ? h('p', { className: 'rp-status rp-status-active', role: 'status' }, notice) : null),
         h('p', { className: `rp-status${routeActive ? ' rp-status-active' : enabled ? ' rp-status-warn' : ''}`, role: 'status' }, statusText),
