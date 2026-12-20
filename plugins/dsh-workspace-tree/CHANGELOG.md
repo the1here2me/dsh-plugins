@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0] - 2026-12-20
+
+### Added
+
+- Bound root context menu: Change workspace (metadata only) and Relocate directory for missing roots.
+- Session context menu: Change directory, refused for running or currently open/retained sessions.
+- Lazy directory picker: all roots collapsed, folder-only on-demand listing, debounced directory-name search with bounded scanning and cancellation, and periodic refresh of expanded folders only.
+- Missing workspace detection in state; abnormal workspace menu offers destructive purge that deletes affected idle sessions and keeps user project files. Normal workspace removal still keeps sessions.
+- Offline relocation queue, pure suffix matching planner, and a backup-first executor. Only the independently decodable v4 session header frame is recompressed; event frames remain byte-for-byte unchanged.
+- `offline-migrate.mjs --apply --home <DSH_HOME>` refuses to run while DSH is open and applies queued session/workspace relocations with backups and failure rollback.
+
+### Limitations
+
+- No NTFS junction is created. User files are never moved.
+- Offline execution requires completely exiting DSH; queued work is not applied live. Old absolute paths embedded in message history are not rewritten.
+
 ## [1.2.1] - 2026-12-20
 
 ### Fixed

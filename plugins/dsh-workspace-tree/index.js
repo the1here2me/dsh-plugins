@@ -12,6 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
+import { missingDirectories, planRootRelocation, planSessionRelocation, sessionsBoundToWorkspace } from './relocate.js'
 
 export const name = 'workspace-tree'
 export const inject = ['webServer']
@@ -23,6 +24,7 @@ const HIDDEN_WORKSPACES_FILE = 'hidden-workspaces.json'
 const DELETED_SESSIONS_FILE = 'deleted-sessions.json'
 const PENDING_WORKSPACES_FILE = 'pending-workspaces.json'
 const WORKSPACES_FILE = 'workspaces.json'
+const PENDING_RELOCATIONS_FILE = 'pending-relocations.json'
 
 export function resolveHome(env = process.env) {
   const configured = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : ''
@@ -129,6 +131,28 @@ function writePendingWorkspaces(list) {
   const temp = `${file}.${process.pid}.tmp`
   fs.writeFileSync(temp, JSON.stringify(list, null, 2) + '\n', 'utf8')
   fs.renameSync(temp, file)
+}
+
+/** Durable offline relocation queue. Nothing here mutates live session data. */
+export function readPendingRelocations() {
+  try {
+    const value = JSON.parse(fs.readFileSync(privateStateFile(PENDING_RELOCATIONS_FILE), 'utf8'))
+    return Array.isArray(value) ? value.filter(item => item !== null && typeof item === 'object' && typeof item.id === 'string' && Array.isArray(item.sessions)) : []
+  } catch {
+    return []
+  }
+}
+
+export function appendPendingRelocation(job) {
+  const file = privateStateFile(PENDING_RELOCATIONS_FILE)
+  const list = readPendingRelocations()
+  const record = { id: `relocation-${randomUUID()}`, createdAt: new Date().toISOString(), ...job }
+  list.push(record)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(list, null, 2) + '\n', 'utf8')
+  fs.renameSync(temp, file)
+  return record
 }
 
 function warn(ctx, ...parts) {
@@ -283,6 +307,7 @@ async function sessionViews(ctx) {
     origin: session.origin ?? null,
     parentSessionId: session.parentSessionId ?? null,
     archived: archivedIds.has(session.sessionId),
+    missingDirectory: typeof session.cwd === 'string' ? !isDirectory(session.cwd) : false,
   }))
 }
 
@@ -478,6 +503,74 @@ async function removeDirectoryFromWorkspace(ctx, workspaceId, directoryPath) {
   return true
 }
 
+/**
+ * Change which named workspace owns one bound root. This only rewrites the
+ * plugin's workspace records; files, sessions and DSH's native registration
+ * stay untouched. A new empty workspace can be a target.
+ */
+export function moveBoundDirectory(ctx, fromId, toId, directoryPath) {
+  if (typeof fromId !== 'string' || typeof toId !== 'string' || fromId === toId) throw new Error('请选择另一个目标工作区')
+  if (typeof directoryPath !== 'string') throw new Error('缺少源目录')
+  const list = readWorkspaces(ctx)
+  const source = list.find(item => item.id === fromId)
+  const target = list.find(item => item.id === toId)
+  if (source === undefined) throw new Error('源工作区不存在')
+  if (target === undefined) throw new Error('目标工作区不存在')
+  const key = normalizeForCompare(directoryPath)
+  const directory = source.directories.find(entry => normalizeForCompare(entry.path) === key)
+  if (directory === undefined) throw new Error('该目录不在源工作区中')
+  if (target.directories.some(entry => normalizeForCompare(entry.path) === key)) throw new Error('目标工作区已经绑定该目录')
+  source.directories = source.directories.filter(entry => normalizeForCompare(entry.path) !== key)
+  target.directories.push(directory)
+  writeWorkspaces(list)
+  return { from: workspaceView(source), to: workspaceView(target), directory: { path: directory.path, addedAt: directory.addedAt } }
+}
+
+/**
+ * Queue an offline root relocation after an external filesystem move. The
+ * persisted workspace paths and session artifacts change only when the
+ * offline executor runs with DSH closed.
+ */
+export async function queueRootRelocation(ctx, workspaceId, oldRoot, newRoot) {
+  if (typeof oldRoot !== 'string' || typeof newRoot !== 'string' || !path.isAbsolute(oldRoot) || !path.isAbsolute(newRoot)) throw new Error('请选择有效的新目录')
+  const oldAbs = path.resolve(oldRoot)
+  const newAbs = path.resolve(newRoot)
+  if (isDirectory(oldAbs)) throw new Error('旧目录仍存在，不需要重新定位')
+  if (!isDirectory(newAbs)) throw new Error('新目录不存在或不是文件夹')
+  if (!readWorkspaces(ctx).some(item => item.directories.some(entry => normalizeForCompare(entry.path) === normalizeForCompare(oldAbs)))) throw new Error('旧目录没有绑定到任何工作区')
+  if (readWorkspaces(ctx).some(item => item.directories.some(entry => normalizeForCompare(entry.path) === normalizeForCompare(newAbs)))) throw new Error('新目录已经绑定到工作区')
+  const workspaces = readWorkspaces(ctx)
+  const sessions = await sessionViews(ctx)
+  const plan = planRootRelocation({ workspaces, workspaceId, oldRoot: oldAbs, newRoot: newAbs, exists: isDirectory, sessions })
+  const job = appendPendingRelocation({
+    kind: 'workspace-root', workspaceId, oldRoot: oldAbs, newRoot: newAbs,
+    workspaceUpdates: [{ workspaceId, fromRoot: oldAbs, toRoot: newAbs }],
+    sessions: plan.sessions.map(item => ({ sessionId: item.sessionId, fromCwd: item.from, toCwd: item.to })),
+  })
+  return { ...job, restartRequired: true }
+}
+
+/** Queue a single-session change; running sessions and active tabs are refused. */
+export async function queueSessionRelocation(ctx, sessionId, toCwd) {
+  const sessions = await sessionViews(ctx)
+  const session = sessions.find(item => item.id === sessionId)
+  if (session === undefined) throw new Error('会话不存在或已删除')
+  const target = path.resolve(toCwd)
+  if (!isDirectory(target)) throw new Error('目标目录不存在或不是文件夹')
+  const targetKey = normalizeForCompare(target)
+  if (!readWorkspaces(ctx).some(item => item.directories.some(entry => isUnderPath(entry.path, target)))) throw new Error('目标目录不在任何已绑定的工作区目录内')
+  const plan = planSessionRelocation({ session, newDirectory: target })
+  if (typeof plan.from === 'string' && normalizeForCompare(plan.from) === targetKey) throw new Error('会话已经绑定到该目录')
+  const job = appendPendingRelocation({ kind: 'session', sessions: [{ sessionId, fromCwd: plan.from, toCwd: target }] })
+  return { ...job, restartRequired: true }
+}
+
+function isUnderPath(root, candidate) {
+  const r = normalizeForCompare(root)
+  const c = normalizeForCompare(candidate)
+  return c === r || c.startsWith(r + '\\')
+}
+
 async function pruneUnboundRegistrations(ctx, removedDirectories, remainingWorkspaces) {
   if (removedDirectories.length === 0) return
   const registry = requireService(ctx, 'workspaceRegistry')
@@ -550,6 +643,29 @@ export async function deleteSessionById(ctx, sessionId) {
   return { deleted: sessionId }
 }
 
+/**
+ * Destructively remove a workspace that has at least one missing bound root,
+ * including every session under its recorded directories. User project files
+ * are never touched. Any running session rejects the whole purge preflight.
+ */
+export async function purgeAbnormalWorkspace(ctx, workspaceId) {
+  const workspaces = readWorkspaces(ctx)
+  const workspace = workspaces.find(item => item.id === workspaceId)
+  if (workspace === undefined) throw new Error('工作区不存在')
+  const missing = missingDirectories([workspace], isDirectory)
+  if (missing.length === 0) throw new Error('该工作区没有失效目录，请使用普通移除（保留会话）')
+  const sessions = await sessionViews(ctx)
+  const affected = sessionsBoundToWorkspace(workspaces, workspaceId, sessions)
+  if (affected.some(session => session.running === true)) throw new Error('工作区中仍有运行中的会话，请先全部停止')
+  const deleted = []
+  for (const session of affected) {
+    await deleteSessionById(ctx, session.id)
+    deleted.push(session.id)
+  }
+  await removeWorkspace(ctx, workspaceId)
+  return { deletedWorkspace: workspaceId, deletedSessions: deleted }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0
@@ -615,7 +731,7 @@ export function apply(ctx) {
 
       if (method === 'GET' && sub === '/state') {
         const [sessions] = await Promise.all([sessionViews(ctx)])
-        sendJson(res, 200, { ok: true, workspaces: workspaceViews(ctx), sessions })
+        sendJson(res, 200, { ok: true, workspaces: workspaceViews(ctx), missingDirectories: missingDirectories(workspaceViews(ctx), isDirectory), sessions })
         return
       }
       if (method === 'GET' && sub === '/dir') {
@@ -650,6 +766,21 @@ export function apply(ctx) {
         sendJson(res, 200, { ok: true, removed })
         return
       }
+      if (method === 'POST' && sub === '/workspace/directory/move') {
+        const body = await readJsonBody(req)
+        sendJson(res, 200, { ok: true, ...moveBoundDirectory(ctx, body.fromId, body.toId, body.path) })
+        return
+      }
+      if (method === 'POST' && sub === '/workspace/relocate') {
+        const body = await readJsonBody(req)
+        sendJson(res, 200, { ok: true, ...(await queueRootRelocation(ctx, body.workspaceId, body.oldRoot, body.newRoot)) })
+        return
+      }
+      if (method === 'POST' && sub === '/session/relocate') {
+        const body = await readJsonBody(req)
+        sendJson(res, 200, { ok: true, ...(await queueSessionRelocation(ctx, body.sessionId, body.toCwd)) })
+        return
+      }
       if (method === 'POST' && sub === '/workspace/rename') {
         const body = await readJsonBody(req)
         sendJson(res, 200, { ok: true, ...(await renameWorkspace(ctx, body.id, body.title)) })
@@ -659,6 +790,11 @@ export function apply(ctx) {
         const body = await readJsonBody(req)
         const removed = await removeWorkspace(ctx, body.id)
         sendJson(res, 200, { ok: true, removed })
+        return
+      }
+      if (method === 'POST' && sub === '/workspace/purge-abnormal') {
+        const body = await readJsonBody(req)
+        sendJson(res, 200, { ok: true, ...(await purgeAbnormalWorkspace(ctx, body.id)) })
         return
       }
       if (method === 'POST' && sub === '/folder/create') {
@@ -697,4 +833,4 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler }))
 }
 
-export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds }
+export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds }

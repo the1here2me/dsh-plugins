@@ -120,7 +120,7 @@ try {
   assert.deepEqual(views.map(item => item.id), ['session-a', 'session-b'], 'subagent and side sessions are not independent workspace sessions')
   assert.deepEqual(views[0], {
     id: 'session-a', title: 'Alpha', cwd: nested, updatedAt: 42, running: false,
-    agentAvailable: false, blank: false, origin: null, parentSessionId: null, archived: false,
+    agentAvailable: false, blank: false, origin: null, parentSessionId: null, archived: false, missingDirectory: false,
   })
   assert.equal(views[1].title, null)
   assert.equal(views[1].running, true)
@@ -251,13 +251,94 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.2.1')
+  assert.equal(manifest.version, '1.3.0')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
   assert.doesNotMatch(clientSource, /else host\.startSession\(\)/)
   assert.match(clientSource, /window\.dispatchEvent\(new CustomEvent\('workspace-tree:session-open-request'/)
   assert.match(clientSource, /useLayoutEffect\(\(\) => \{\s*if \(activeId === null\) return/)
+  const { matchesRelocatedRoot, planRootRelocation, planSessionRelocation, rebasePath, isWithin, missingDirectories, sessionsBoundToWorkspace } = await import('../relocate.js')
+  const oldRoot = 'D:\\Work\\A'
+  const newRoot = 'E:\\Work\\A'
+  assert.equal(matchesRelocatedRoot(oldRoot, newRoot), true)
+  assert.equal(matchesRelocatedRoot(oldRoot, 'E:\\Other\\B'), false)
+  assert.equal(isWithin(oldRoot, 'D:\\Work\\AB'), false, 'sibling prefix is not inside')
+  assert.equal(isWithin(oldRoot, 'D:\\Work\\A\\src'), true)
+  assert.equal(rebasePath(oldRoot, newRoot, 'D:\\Work\\A\\src\\api'), 'E:\\Work\\A\\src\\api')
+  const workspaces = [{ id: 'ws-a', directories: [{ path: oldRoot }] }]
+  const plan = planRootRelocation({ workspaces, workspaceId: 'ws-a', oldRoot, newRoot, exists: p => p === 'E:\\Work\\A\\src', sessions: [
+    { id: 's-root', cwd: oldRoot }, { id: 's-src', cwd: 'D:\\Work\\A\\src' }, { id: 's-gone', cwd: 'D:\\Work\\A\\gone' }, { id: 's-other', cwd: 'D:\\Elsewhere' },
+  ] })
+  assert.deepEqual(plan.sessions, [
+    { sessionId: 's-root', from: oldRoot, to: newRoot, exact: true },
+    { sessionId: 's-src', from: 'D:\\Work\\A\\src', to: 'E:\\Work\\A\\src', exact: true },
+    { sessionId: 's-gone', from: 'D:\\Work\\A\\gone', to: newRoot, exact: false },
+  ])
+  assert.throws(() => planRootRelocation({ workspaces, workspaceId: 'missing', oldRoot, newRoot }), /工作区不存在/)
+  assert.throws(() => planRootRelocation({ workspaces, workspaceId: 'ws-a', oldRoot, newRoot: 'E:\\Other\\B' }), /末级名称/)
+  assert.throws(() => planSessionRelocation({ session: { id: 'running', running: true }, newDirectory: newRoot }), /正在运行/)
+  assert.deepEqual(planSessionRelocation({ session: { id: 'idle', running: false, cwd: oldRoot }, newDirectory: newRoot }), { sessionId: 'idle', from: oldRoot, to: newRoot })
+  assert.deepEqual(missingDirectories(workspaces, p => p !== oldRoot), [{ workspaceId: 'ws-a', title: undefined, path: oldRoot }])
+  const cleanupRows = [{ id: 'a', cwd: oldRoot + '\\x' }, { id: 'b', cwd: oldRoot + '2\\x' }, { id: 'c', cwd: 'D:\\Other' }]
+  assert.deepEqual(sessionsBoundToWorkspace(workspaces, 'ws-a', cleanupRows).map(s => s.id), ['a'])
+  assert.equal(manifest.files.includes('relocate.js'), true)
+  __testing.writeWorkspaces([
+    { id: 'from-ws', title: '源', createdAt: '2026-01-01T00:00:00.000Z', directories: [{ path: root, addedAt: '2026-01-01T00:00:00.000Z' }] },
+    { id: 'to-ws', title: '目标', createdAt: '2026-01-01T00:00:00.000Z', directories: [] },
+  ])
+  const moved = __testing.moveBoundDirectory(ctx, 'from-ws', 'to-ws', root)
+  assert.equal(moved.from.directories.length, 0)
+  assert.deepEqual(moved.to.directories.map(entry => entry.path), [root])
+  assert.throws(() => __testing.moveBoundDirectory(ctx, 'from-ws', 'to-ws', root), /不在源工作区/)
+  assert.throws(() => __testing.moveBoundDirectory(ctx, 'to-ws', 'to-ws', root), /另一个目标工作区/)
+  const persistedAfterMove = __testing.readWorkspaces(ctx)
+  assert.deepEqual(persistedAfterMove.find(item => item.id === 'to-ws').directories.map(entry => entry.path), [root])
+  const zlib = await import('node:zlib')
+  const sessionMigrate = await import('../session-migrate.js')
+  assert.equal(sessionMigrate.projectKey('E:\\obsidian\\svn-repo\\deepseek-harness\\workspace'), '--E-obsidian-svn-repo-deepseek-harness-workspace--')
+  assert.equal(sessionMigrate.projectKey('E:\\Work\\A'), '--E-Work-A--')
+  assert.equal(sessionMigrate.encodeSessionSegment('session-abc_1.2'), 'session-abc_1.2')
+  const headerPlain = Buffer.from(JSON.stringify({ type: 'session', version: 4, id: 'session-synthetic-1', createdAt: 1, cwd: oldRoot, isSeeded: false, delegationDepth: 0 }) + '\n')
+  const eventFrame = zlib.zstdCompressSync(Buffer.from(JSON.stringify({ type: 'user/message', seq: 0, cwd: oldRoot }) + '\n'), { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } })
+  const original = Buffer.concat([zlib.zstdCompressSync(headerPlain, { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } }), eventFrame])
+  const rewritten = sessionMigrate.rewriteSessionHeaderFrame(original, newRoot)
+  const rangesBefore = sessionMigrate.scanZstdFrames(original)
+  const rangesAfter = sessionMigrate.scanZstdFrames(rewritten)
+  assert.equal(rangesAfter.length, rangesBefore.length)
+  assert.deepEqual(rewritten.subarray(rangesAfter[0].end), original.subarray(rangesBefore[0].end), 'event frames stay byte-for-byte unchanged')
+  const headerAfter = JSON.parse(zlib.zstdDecompressSync(rewritten.subarray(rangesAfter[0].start, rangesAfter[0].end)).toString('utf8'))
+  assert.equal(headerAfter.cwd, newRoot)
+  assert.equal(headerAfter.id, 'session-synthetic-1')
+  assert.throws(() => sessionMigrate.rewriteSessionHeaderFrame(original.subarray(0, original.length - 2), newRoot), /torn|invalid/)
+  const offlineSessions = path.join(sandbox, 'offline-sessions')
+  const offlineBackup = path.join(sandbox, 'offline-backup')
+  const syntheticId = 'session-synthetic-1'
+  const oldSessionDir = sessionMigrate.targetSessionDirectory(offlineSessions, oldRoot, syntheticId)
+  fs.mkdirSync(oldSessionDir, { recursive: true })
+  fs.writeFileSync(path.join(oldSessionDir, 'session.v4.jsonl.zstd'), original)
+  fs.writeFileSync(path.join(oldSessionDir, 'extra-artifact.bin'), Buffer.from([1, 2, 3]))
+  const migrated = sessionMigrate.migrateSessionDirectory({ sessionsRoot: offlineSessions, sessionId: syntheticId, fromCwd: oldRoot, toCwd: newRoot, backupRoot: offlineBackup })
+  assert.equal(fs.existsSync(oldSessionDir), false)
+  assert.equal(fs.existsSync(path.join(migrated.toDir, 'extra-artifact.bin')), true, 'other session-local artifacts move with the session')
+  assert.deepEqual(fs.readFileSync(path.join(migrated.backupDir, 'session.v4.jsonl.zstd')), original, 'backup retains the original artifact bytes')
+  const movedHeader = JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(path.join(migrated.toDir, 'session.v4.jsonl.zstd')).subarray(0, sessionMigrate.scanZstdFrames(fs.readFileSync(path.join(migrated.toDir, 'session.v4.jsonl.zstd')))[0].end)).toString('utf8'))
+  assert.equal(movedHeader.cwd, newRoot)
+  assert.throws(() => sessionMigrate.migrateSessionDirectory({ sessionsRoot: offlineSessions, sessionId: syntheticId, fromCwd: oldRoot, toCwd: newRoot, backupRoot: offlineBackup }), /source session directory not found/)
+  const offlineHome = path.join(sandbox, 'offline-home')
+  const offlineState = path.join(offlineHome, 'workspace-tree')
+  const queuedSessionDir = sessionMigrate.targetSessionDirectory(path.join(offlineHome, 'sessions'), oldRoot, syntheticId)
+  fs.mkdirSync(offlineState, { recursive: true })
+  fs.mkdirSync(queuedSessionDir, { recursive: true })
+  fs.writeFileSync(path.join(queuedSessionDir, 'session.v4.jsonl.zstd'), original)
+  fs.writeFileSync(path.join(offlineState, 'workspaces.json'), JSON.stringify([{ id: 'ws-a', title: 'A', createdAt: '2026-01-01T00:00:00.000Z', directories: [{ path: oldRoot, addedAt: '2026-01-01T00:00:00.000Z' }] }]))
+  fs.writeFileSync(path.join(offlineState, 'pending-relocations.json'), JSON.stringify([{ id: 'relocation-test', workspaceUpdates: [{ workspaceId: 'ws-a', fromRoot: oldRoot, toRoot: newRoot }], sessions: [{ sessionId: syntheticId, fromCwd: oldRoot, toCwd: newRoot }] }]))
+  const appliedQueue = sessionMigrate.applyPendingRelocations({ home: offlineHome })
+  assert.equal(appliedQueue.applied.length, 1)
+  assert.equal(appliedQueue.remaining, 0)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(offlineState, 'pending-relocations.json'), 'utf8')), [])
+  assert.equal(JSON.parse(fs.readFileSync(path.join(offlineState, 'workspaces.json'), 'utf8'))[0].directories[0].path, newRoot)
+  assert.equal(fs.existsSync(sessionMigrate.targetSessionDirectory(path.join(offlineHome, 'sessions'), newRoot, syntheticId)), true)
   console.log('workspace-tree offline tests passed')
 } finally {
   if (previousHome === undefined) delete process.env.DSH_HOME
