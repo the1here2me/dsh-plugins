@@ -97,21 +97,53 @@ function writeIdSet(name, ids) {
   fs.renameSync(temp, file)
 }
 
-/** Durable user intent: every session tab was closed, so startup must not auto-open a blank one. */
-export function readTabsClosedAll() {
+function sanitizeTabIds(value) {
+  if (!Array.isArray(value)) return []
+  const ids = []
+  const seen = new Set()
+  for (const id of value) {
+    if (typeof id !== 'string' || id.length === 0 || seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  return ids
+}
+
+/** Durable tab strip state: closed-all intent, open-tab order and minimized ids. */
+export function readTabsState() {
   try {
-    return JSON.parse(fs.readFileSync(privateStateFile(TABS_STATE_FILE), 'utf8'))?.closedAll === true
+    const raw = JSON.parse(fs.readFileSync(privateStateFile(TABS_STATE_FILE), 'utf8'))
+    return {
+      closedAll: raw?.closedAll === true,
+      order: sanitizeTabIds(raw?.order),
+      minimized: sanitizeTabIds(raw?.minimized),
+    }
   } catch {
-    return false
+    return { closedAll: false, order: [], minimized: [] }
   }
 }
 
-export function writeTabsClosedAll(closed) {
+export function writeTabsState(patch = {}) {
+  const previous = readTabsState()
+  const next = {
+    closedAll: typeof patch.closedAll === 'boolean' ? patch.closedAll : previous.closedAll,
+    order: Array.isArray(patch.order) ? sanitizeTabIds(patch.order) : previous.order,
+    minimized: Array.isArray(patch.minimized) ? sanitizeTabIds(patch.minimized) : previous.minimized,
+  }
   const file = privateStateFile(TABS_STATE_FILE)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const temp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(temp, JSON.stringify({ closedAll: closed === true }) + '\n', 'utf8')
+  fs.writeFileSync(temp, JSON.stringify(next) + '\n', 'utf8')
   fs.renameSync(temp, file)
+  return next
+}
+
+export function readTabsClosedAll() {
+  return readTabsState().closedAll
+}
+
+export function writeTabsClosedAll(closed) {
+  return writeTabsState({ closedAll: closed === true })
 }
 
 function readHiddenWorkspaceIds() {
@@ -808,16 +840,34 @@ function removePendingSessionJobs(sessionId) {
 }
 
 /**
- * DSH 0.3.0-rc.4 treats a session header's cwd as immutable. There is no
- * public API to move an existing session in place; rewriting only the tree's
- * display record would make the UI claim a move that DSH does not honor.
- * Refuse explicitly and leave records, queue jobs and DSH artifacts untouched.
+ * Change one idle session's plugin-owned directory immediately. This updates
+ * only session-directories.json (the UI grouping/count source); DSH session
+ * headers and event files remain untouched. Obsolete offline jobs for this
+ * session are dropped so a later manual executor cannot move stale files.
  */
 export async function relocateSessionNow(ctx, sessionId, toCwd) {
-  void ctx
-  void sessionId
-  void toCwd
-  throw new Error('DSH 不支持原地更换已有会话的目录；请在目标文件夹中右键选择“新建会话”，原会话和历史保持不变')
+  if (typeof toCwd !== 'string' || !path.isAbsolute(toCwd)) throw new Error('请选择有效的目标文件夹')
+  const target = path.resolve(toCwd)
+  if (!isDirectory(target)) throw new Error('目标目录不存在或不是文件夹')
+  const workspaces = readWorkspaces(ctx)
+  if (!workspaces.some(item => item.directories.some(entry => isUnderPath(entry.path, target)))) throw new Error('目标目录不在任何已绑定的工作区目录内')
+  const sessions = await sessionViews(ctx)
+  const session = sessions.find(item => item.id === sessionId)
+  if (session === undefined) throw new Error('会话不存在或已删除')
+  if (session.running === true) throw new Error('会话正在运行，请先停止再更换目录')
+  let removedPendingJobs = 0
+  try {
+    removedPendingJobs = removePendingSessionJobs(sessionId)
+  } catch (error) {
+    warn(ctx, '清理旧离线任务失败：', errorMessage(error))
+  }
+  const previous = typeof session.directory === 'string' && session.directory.length > 0 ? session.directory : session.cwd
+  if (typeof previous === 'string' && normalizeForCompare(previous) === normalizeForCompare(target)) throw new Error('会话已经在该目录')
+  const state = readSessionDirectoryState()
+  state.sessions[sessionId] = { path: target, updatedAt: new Date().toISOString() }
+  writeSessionDirectoryState(state)
+  appendRelocationHistory({ status: 'completed', kind: 'session-live', sessionId, from: previous ?? null, to: target, removedPendingJobs, metadataOnly: true })
+  return { sessionId, from: previous ?? null, to: target, removedPendingJobs, metadataOnly: true }
 }
 
 function isUnderPath(root, candidate) {
@@ -1005,14 +1055,22 @@ export function apply(ctx) {
         return
       }
       if (method === 'GET' && sub === '/tabs') {
-        sendJson(res, 200, { ok: true, closedAll: readTabsClosedAll() })
+        sendJson(res, 200, { ok: true, ...readTabsState() })
         return
       }
       if (method === 'POST' && sub === '/tabs/closed-all') {
         const body = await readJsonBody(req)
         if (typeof body.closed !== 'boolean') throw new Error('closed 必须是布尔值')
         writeTabsClosedAll(body.closed)
-        sendJson(res, 200, { ok: true, closedAll: readTabsClosedAll() })
+        sendJson(res, 200, { ok: true, ...readTabsState() })
+        return
+      }
+      if (method === 'POST' && sub === '/tabs/state') {
+        const body = await readJsonBody(req)
+        if (body.closedAll !== undefined && typeof body.closedAll !== 'boolean') throw new Error('closedAll 必须是布尔值')
+        if (body.order !== undefined && !Array.isArray(body.order)) throw new Error('order 必须是数组')
+        if (body.minimized !== undefined && !Array.isArray(body.minimized)) throw new Error('minimized 必须是数组')
+        sendJson(res, 200, { ok: true, ...writeTabsState(body) })
         return
       }
       if (method === 'GET' && sub === '/dir') {
@@ -1120,4 +1178,4 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler }))
 }
 
-export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache, readTabsClosedAll, writeTabsClosedAll, readSessionDirectoryState, writeSessionDirectoryState }
+export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache, readTabsClosedAll, writeTabsClosedAll, readTabsState, writeTabsState, readSessionDirectoryState, writeSessionDirectoryState }

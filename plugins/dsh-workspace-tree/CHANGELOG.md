@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2] - 2026-12-21
+
+### Fixed
+
+- Open tab layout now persists in `<DSH_HOME>/workspace-tree/tabs-state.json` (`order` and `minimized`, alongside `closedAll`) and is restored when the client plugin remounts after hot reload or page refresh. Temporarily missing sessions are no longer pruned from the saved tab list immediately; ids are removed only after remaining absent for 5 seconds.
+- Existing-session **Change directory** right-click action restores the workspace directory picker and immediate plugin record update (running or top-tab-open sessions remain protected). This is a metadata-only workspace-tree directory/grouping change; DSH's native immutable session cwd is not rewritten.
+
 ## [1.4.1] - 2026-12-21
 
 ### Fixed

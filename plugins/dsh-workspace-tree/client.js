@@ -41,7 +41,6 @@ window.__ModuleLoader__.load({
       changeWorkspaceHint: '只修改目录与工作区的归属关系，不移动、复制或删除磁盘文件，也不修改会话历史。',
       chooseTargetWorkspace: '目标工作区', noticeWorkspaceChanged: '已更换所属工作区',
       relocateDirectory: '重新绑定目录', changeSessionDirectory: '更换目录',
-      directoryRelocationUnsupported: 'DSH 不支持原地更换已有会话的目录；请在目标文件夹中右键选择“新建会话”，原会话和历史保持不变',
       pickerTitleChange: '选择会话的新目录',
       pickerSearch: '搜索目录名称…', pickerEmpty: '没有匹配的子目录', pickerSearching: '正在搜索…', pickerSelect: '选择此目录', pickerCurrentDirectory: '当前会话目录（不可选择）', pickerCancel: '取消',
       pickerWarning: '仅变更插件中的会话目录归属，不修改 DSH 会话头或历史正文；确认后立即生效并刷新树。请先关闭该会话页签并停止运行。',
@@ -82,7 +81,6 @@ window.__ModuleLoader__.load({
       changeWorkspaceHint: 'Only changes which workspace owns this directory. No files are moved, copied, or deleted, and session history is unchanged.',
       chooseTargetWorkspace: 'Target workspace', noticeWorkspaceChanged: 'Owning workspace changed',
       relocateDirectory: 'Rebind directory', changeSessionDirectory: 'Change directory',
-      directoryRelocationUnsupported: 'DSH cannot move an existing session in place. Right-click the target folder and choose New session instead; the original session and history stay unchanged.',
       pickerTitleChange: 'Choose the new session directory',
       pickerSearch: 'Search folder names…', pickerEmpty: 'No matching subdirectories', pickerSearching: 'Searching…', pickerSelect: 'Select this folder', pickerCurrentDirectory: 'Current session directory (locked)', pickerCancel: 'Cancel',
       pickerWarning: 'Changes only the plugin’s session directory binding and refreshes the tree immediately on confirmation. DSH session headers and message history are not edited. Close this session tab and stop it first.',
@@ -401,6 +399,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const closedAllRef = useRef(false)
       const pendingReleaseRef = useRef(false)
       const closedWriteRef = useRef(Promise.resolve())
+      const tabsWriteRef = useRef(Promise.resolve())
+      const missingTabsTimerRef = useRef(null)
 
       const persistClosedAll = useCallback(closed => {
         closedAllRef.current = closed
@@ -411,9 +411,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 
       useEffect(() => {
         let alive = true
-        Promise.resolve(host.getTabsClosedAll?.()).then(value => {
+        const load = typeof host.getTabsState === 'function'
+          ? host.getTabsState()
+          : Promise.resolve(host.getTabsClosedAll?.()).then(closedAll => ({ closedAll, order: [], minimized: [] }))
+        Promise.resolve(load).then(value => {
           if (!alive) return
-          closedAllRef.current = value === true
+          const state = value ?? {}
+          closedAllRef.current = state.closedAll === true
+          if (Array.isArray(state.order)) setOrder(state.order.filter(id => typeof id === 'string' && id.length > 0))
+          if (Array.isArray(state.minimized)) setMinimized(new Set(state.minimized.filter(id => typeof id === 'string' && id.length > 0)))
           setPrefsLoaded(true)
         }).catch(error => {
           console.error('[workspace-tree] load closed-tabs state failed', error)
@@ -421,6 +427,14 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         })
         return () => { alive = false }
       }, [host])
+
+      useEffect(() => {
+        if (!prefsLoaded) return
+        const snapshot = { order: [...order], minimized: [...minimized] }
+        tabsWriteRef.current = tabsWriteRef.current.catch(() => {}).then(() => host.setTabsState?.(snapshot)).catch(error => {
+          console.error('[workspace-tree] save tab layout failed', error)
+        })
+      }, [order, minimized, prefsLoaded, host])
 
       useEffect(() => {
         // A startup click may be unrelated to session opening. Do not release
@@ -528,18 +542,39 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }, [activeId, order, minimized, byId, host, persistClosedAll])
 
       useEffect(() => {
-        if (rows.length === 0) return
+        if (!prefsLoaded || rows.length === 0) return undefined
         const present = new Set(rows.map(row => row.id ?? row.sessionId))
-        setOrder(prev => prev.every(id => present.has(id)) ? prev : prev.filter(id => present.has(id)))
-        setMinimized(prev => {
-          let changed = false
-          for (const id of prev) if (!present.has(id)) changed = true
-          if (!changed) return prev
-          const next = new Set(prev)
-          for (const id of [...next]) if (!present.has(id)) next.delete(id)
-          return next
-        })
-      }, [snapshot])
+        const missing = order.filter(id => !present.has(id))
+        if (missingTabsTimerRef.current !== null) {
+          clearTimeout(missingTabsTimerRef.current)
+          missingTabsTimerRef.current = null
+        }
+        if (missing.length === 0) return undefined
+        // Session lists can be briefly incomplete during refresh or client
+        // remount. Keep persisted tabs and only prune ids still absent later.
+        missingTabsTimerRef.current = setTimeout(() => {
+          missingTabsTimerRef.current = null
+          const current = readSnapshot()?.byId ?? {}
+          const alive = new Set(Object.values(current).map(row => row.id ?? row.sessionId))
+          const gone = missing.filter(id => !alive.has(id))
+          if (gone.length === 0) return
+          setOrder(prev => prev.filter(id => !gone.includes(id)))
+          setMinimized(prev => {
+            let changed = false
+            for (const id of gone) if (prev.has(id)) changed = true
+            if (!changed) return prev
+            const next = new Set(prev)
+            for (const id of gone) next.delete(id)
+            return next
+          })
+        }, 5000)
+        return () => {
+          if (missingTabsTimerRef.current !== null) {
+            clearTimeout(missingTabsTimerRef.current)
+            missingTabsTimerRef.current = null
+          }
+        }
+      }, [snapshot, order, prefsLoaded])
 
       useEffect(() => {
         if (!restoreOpen) return undefined
@@ -1621,8 +1656,11 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         host.openMenu({ kind: 'workspaceTree.session', value: { id: session.id, path: folderPath, title: folderTitle, archived: session.archived === true, running: listed.running === true } }, { x: event.clientX, y: event.clientY })
       }
       function startSessionRelocation(session) {
-        void session
-        notify(t('directoryRelocationUnsupported'), 'error')
+        if (session.running === true) { notify(t('pickerBlockedRunning'), 'error'); return }
+        const snapshot = host.getSnapshot()
+        const live = Object.values(snapshot?.byId ?? {}).find(row => (row.id ?? row.sessionId) === session.id)
+        if ((live?.retainedBy?.mainView ?? 0) > 0) { notify(t('pickerBlockedOpen'), 'error'); return }
+        setPicker({ kind: 'session', sessionId: session.id, currentDirectory: sessionDirectory(session) ?? '', title: t('pickerTitleChange') })
       }
       async function choosePicked(target) {
         const current = picker
@@ -1945,6 +1983,26 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             const data = await response.json()
             if (!response.ok || data?.ok !== true) throw new Error(data?.error || '保存页签状态失败')
             return data.closedAll === true
+          },
+          getTabsState: async () => {
+            const response = await fetch(API + '/tabs', { credentials: 'same-origin', cache: 'no-store' })
+            const data = await response.json()
+            if (!response.ok || data?.ok !== true) throw new Error(data?.error || '读取页签状态失败')
+            return {
+              closedAll: data.closedAll === true,
+              order: Array.isArray(data.order) ? data.order : [],
+              minimized: Array.isArray(data.minimized) ? data.minimized : [],
+            }
+          },
+          setTabsState: async patch => {
+            const response = await fetch(API + '/tabs/state', {
+              method: 'POST', credentials: 'same-origin', cache: 'no-store',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(patch),
+            })
+            const data = await response.json()
+            if (!response.ok || data?.ok !== true) throw new Error(data?.error || '保存页签状态失败')
+            return { closedAll: data.closedAll === true, order: data.order, minimized: data.minimized }
           },
           getSnapshot: () => ctx.sessions.list.getSnapshot(),
           subscribe: listener => ctx.sessions.list.subscribe(listener),
