@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.26] - 2026-12-20
+
+### Fixed
+
+- Use DSH's actual blue accent token `--dsw-alias-state-business-primary` for the focused active-tab background. The previous `--dsw-alias-brand-primary` token resolves to a neutral bluish-gray, which is why the tab stayed gray even when the focused class applied.
+
 ## [1.3.25] - 2026-12-20
 
 ### Fixed
