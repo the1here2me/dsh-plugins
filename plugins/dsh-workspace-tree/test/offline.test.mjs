@@ -20,9 +20,12 @@ import {
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const patchText = fs.readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+const clientText = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
 assert.ok(patchText.includes(`name: '${manifest.name}'`), 'bundle patch row must reference this package name')
 assert.equal(manifest.private, undefined)
 assert.ok(!patchText.includes('rulesRoot'))
+assert.match(clientText, /\.wt-name\{flex:0 0 auto;min-width:max-content;overflow:visible;text-overflow:clip;white-space:nowrap\}/, 'session counts must follow names instead of being pushed to the row end')
+assert.match(clientText, /\.wt-archived-row \.wt-name\{flex:1 0 auto\}/, 'archived rows keep their previous trailing layout')
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-workspace-tree-test-'))
 const previousHome = process.env.DSH_HOME
@@ -265,7 +268,7 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.4.3')
+  assert.equal(manifest.version, '1.4.4')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.match(clientSource, /clearSession: \(\) => \{[\s\S]*?ctx\.uiWorkspace\.clearMain\(\)/)
   assert.match(clientSource, /host\.clearSession\(\)/)
