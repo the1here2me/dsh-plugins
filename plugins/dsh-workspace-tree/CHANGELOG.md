@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.5.2] - 2026-12-21
+
+### Added
+
+- The native top-tab context menu now offers **Close other tabs** and **Close all tabs**. Close other tabs keeps only the right-clicked tab and activates it when needed; close all clears tab records, closes the overflow list, clears the main view and persists closed-all so restart does not auto-create a blank tab. Neither action deletes DSH sessions or history or stops running agents.
+
+### Fixed
+
+- Returning from another plugin's main panel to a conversation no longer flashes the native conversation header. The tab bar keeps its last measured geometry while hidden and measures synchronously in `useLayoutEffect` before paint; `ResizeObserver` and `requestAnimationFrame` still handle later size changes.
+
 ## [1.5.1] - 2026-12-21
 
 ### Fixed

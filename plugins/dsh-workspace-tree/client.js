@@ -54,6 +54,7 @@ window.__ModuleLoader__.load({
       locateActiveDir: '定位当前会话目录', locateNoSession: '当前没有打开的会话窗口', locateUnbound: '当前会话所在目录未绑定到此工作树', locateNotFound: '未能展开当前会话目录，请刷新目录后重试',
       tabsAria: '已打开的会话', tabMinimize: '最小化（后台继续运行）', tabMoveLeft: '左移', tabMoveRight: '右移',
       tabMoveFirst: '移到头部', tabMoveLast: '移到末尾', tabList: '展开未显示的页签', tabRestoreTitle: '未显示的页签',
+      tabCloseOthers: '关闭其它页签', tabCloseAll: '关闭所有页签',
     }
     const en = {
       heading: 'Workspaces', addWorkspace: 'New workspace', loading: 'Loading workspaces…',
@@ -95,6 +96,7 @@ window.__ModuleLoader__.load({
       locateActiveDir: 'Locate current session folder', locateNoSession: 'No session window is open', locateUnbound: 'The current session folder is not bound to this workspace tree', locateNotFound: 'Could not reveal the current session folder. Refresh directories and try again.',
       tabsAria: 'Open sessions', tabMinimize: 'Minimize (keeps running in background)', tabMoveLeft: 'Move left', tabMoveRight: 'Move right',
       tabMoveFirst: 'Move to start', tabMoveLast: 'Move to end', tabList: 'Show hidden tabs', tabRestoreTitle: 'Hidden tabs',
+      tabCloseOthers: 'Close other tabs', tabCloseAll: 'Close all tabs',
     }
     const dictionaries = { zh, en, ja: en, es: en, fr: en, de: en, ru: en, pt: en }
 
@@ -693,11 +695,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const hasTabs = total > 0
       const activeBlank = activeRow?.blank === true
       useLayoutEffect(() => {
-        // @dxy修改 2026-12-21: 切到任意插件主页面时清掉旧标题栏坐标并释放观察器；返回会话时重新测量新标题栏
-        if (!hasTabs || !conversationVisible) {
+        // @dxy修改 2026-12-21: 仅在没有页签时清空坐标；切到插件页只停止观察并保留上次几何，
+        // 返回会话时先同步测量（绘制前完成），避免首帧隐藏页签栏露出原生会话标题栏造成闪烁。
+        if (!hasTabs) {
           setRect(null)
           return undefined
         }
+        if (!conversationVisible) return undefined
         let frame = 0
         let observedHeader = null
         let observedTitleRow = null
@@ -764,6 +768,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           cancelAnimationFrame(frame)
           frame = requestAnimationFrame(measure)
         }
+        measure()
         schedule()
         window.addEventListener('resize', schedule)
         return () => {
@@ -859,6 +864,32 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         closeRestore()
         if (id !== activeId) switchTab(id)
       }
+      // Closing a tab only drops its workspace-tree tab record. DSH sessions,
+      // history and running agents remain intact and can be reopened from the tree.
+      const closeOtherTabs = id => {
+        if (byId[id] === undefined) return
+        closeRestore()
+        setMenu(null)
+        setOrder(prev => prev.filter(item => item === id))
+        setMinimized(prev => {
+          if (!prev.has(id)) return prev
+          const next = new Set(prev)
+          next.delete(id)
+          return next
+        })
+        persistClosedAll(false)
+        if (id !== activeId) {
+          try { host.openSession(id) } catch (error) { console.error('[workspace-tree] activate retained tab failed', error) }
+        }
+      }
+      const closeAllTabs = () => {
+        closeRestore()
+        setMenu(null)
+        setOrder([])
+        setMinimized(new Set())
+        persistClosedAll(true)
+        try { host.clearSession() } catch (error) { console.error('[workspace-tree] close all tabs failed', error) }
+      }
       const moveTab = (id, mode) => {
         setOrder(prev => {
           const visible = prev.filter(item => !minimized.has(item))
@@ -887,7 +918,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           const detail = event?.detail ?? {}
           const id = detail.payload?.id
           if (typeof id !== 'string') return
-          if (!['rename-session', 'tab-first', 'tab-left', 'tab-right', 'tab-last'].includes(detail.action)) return
+          if (!['rename-session', 'tab-first', 'tab-left', 'tab-right', 'tab-last', 'tab-close-others', 'tab-close-all'].includes(detail.action)) return
           // @dxy修改 2026-12-21: 原生菜单动作已选中，收起为它保持挂载的可见折叠框
           closeRestore()
           if (detail.action === 'rename-session') return
@@ -895,6 +926,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           else if (detail.action === 'tab-left') moveTab(id, -1)
           else if (detail.action === 'tab-right') moveTab(id, 1)
           else if (detail.action === 'tab-last') moveTab(id, 'last')
+          else if (detail.action === 'tab-close-others') closeOtherTabs(id)
+          else if (detail.action === 'tab-close-all') closeAllTabs()
         }
         window.addEventListener('workspace-tree:menu-action', handleTabMenu)
         return () => window.removeEventListener('workspace-tree:menu-action', handleTabMenu)
@@ -909,7 +942,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         setMenu(null)
         const index = visibleIds.indexOf(id)
         const currentTitle = typeof byId[id]?.title === 'string' ? byId[id].title.trim() : ''
-        host.openMenu({ kind: 'workspaceTree.tab', value: { id, currentTitle, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1 } }, { x: event.clientX, y: event.clientY })
+        const totalTabs = order.filter(item => byId[item] !== undefined).length
+        host.openMenu({ kind: 'workspaceTree.tab', value: { id, currentTitle, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1, canCloseOthers: totalTabs > 1, canCloseAll: totalTabs > 0 } }, { x: event.clientX, y: event.clientY })
       }
       const toggleRestore = event => {
         if (overflowIds.length === 0) return
@@ -2309,6 +2343,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             menuAction('tab-left', 'tabMoveLeft', () => dispatchMenu('tab-left', v), { disabled: v.canLeft !== true }),
             menuAction('tab-right', 'tabMoveRight', () => dispatchMenu('tab-right', v), { disabled: v.canRight !== true }),
             menuAction('tab-last', 'tabMoveLast', () => dispatchMenu('tab-last', v), { disabled: v.canRight !== true }),
+            menuAction('tab-close-others', 'tabCloseOthers', () => dispatchMenu('tab-close-others', v), { disabled: v.canCloseOthers !== true, separatorBefore: true }),
+            menuAction('tab-close-all', 'tabCloseAll', () => dispatchMenu('tab-close-all', v), { disabled: v.canCloseAll !== true }),
           ],
         }))
         ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
