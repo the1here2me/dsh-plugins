@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.1] - 2026-12-21
+
+### Fixed
+
+- The relay child now uses the OS temporary directory as its working directory instead of the plugin directory. On Windows a running child's working directory is a directory handle that blocks pnpm from renaming or replacing `node_modules/dsh-relay-proxy` while installing other plugins, which could leave the package directory empty and the plugin missing. Port, protocol, IPC lifetime, credentials handling and usage normalization are unchanged.
+
 ## [2.2.0] - 2026-12-20
 
 ### Added
