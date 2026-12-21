@@ -404,6 +404,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [minimized, setMinimized] = useState(() => new Set())
       const [menu, setMenu] = useState(null)
       const [restoreOpen, setRestoreOpen] = useState(false)
+      // @dxy 2026-12-21: 原生右键菜单打开期间保留折叠框挂载，只隐藏以保住 DSH 的焦点锚点
+      const [restoreHiddenForMenu, setRestoreHiddenForMenu] = useState(false)
       const [restorePos, setRestorePos] = useState({ left: 0, top: 0 })
       const [overflowIds, setOverflowIds] = useState([])
       const [rect, setRect] = useState(null)
@@ -417,6 +419,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const closedWriteRef = useRef(Promise.resolve())
       const tabsWriteRef = useRef(Promise.resolve())
       const missingTabsTimerRef = useRef(null)
+      const closeRestore = useCallback(() => {
+        setRestoreOpen(false)
+        setRestoreHiddenForMenu(false)
+      }, [])
 
       const persistClosedAll = useCallback(closed => {
         closedAllRef.current = closed
@@ -485,8 +491,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       useEffect(() => {
         if (conversationVisible) return
         setMenu(null)
-        setRestoreOpen(false)
-      }, [conversationVisible])
+        closeRestore()
+      }, [conversationVisible, closeRestore])
 
       useLayoutEffect(() => {
         if (!prefsLoaded || activeId === null) return
@@ -602,12 +608,14 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       useEffect(() => {
         if (!restoreOpen) return undefined
         const close = event => {
+          // @dxy修改 2026-12-21: 隐藏期间不卸载折叠框，避免 DSH 判定焦点锚点消失而关闭正在操作的原生菜单
+          if (restoreHiddenForMenu) return
           if (event.target?.closest?.('.wt-tabs-restore, .wt-tabs-more') !== null && event.target?.closest?.('.wt-tabs-restore, .wt-tabs-more') !== undefined) return
-          setRestoreOpen(false)
+          closeRestore()
         }
         window.addEventListener('pointerdown', close, true)
         return () => window.removeEventListener('pointerdown', close, true)
-      }, [restoreOpen])
+      }, [restoreOpen, restoreHiddenForMenu, closeRestore])
 
       useEffect(() => {
         if (menu === null) return undefined
@@ -775,8 +783,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }
       }, [visibleKey, rect?.left, rect?.width, conversationVisible])
       useEffect(() => {
-        if (overflowIds.length === 0 && restoreOpen) setRestoreOpen(false)
-      }, [overflowIds, restoreOpen])
+        if (overflowIds.length === 0 && restoreOpen) closeRestore()
+      }, [overflowIds, restoreOpen, closeRestore])
 
       const switchTab = id => {
         if (id === activeId) return
@@ -786,7 +794,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event?.preventDefault?.()
         event?.stopPropagation?.()
         setMenu(null)
-        setRestoreOpen(false)
+        closeRestore()
         const nextMinimized = new Set(minimized)
         nextMinimized.add(id)
         setMinimized(nextMinimized)
@@ -811,7 +819,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           next.delete(id)
           return next
         })
-        setRestoreOpen(false)
+        closeRestore()
         if (id !== activeId) switchTab(id)
       }
       const moveTab = (id, mode) => {
@@ -842,6 +850,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           const detail = event?.detail ?? {}
           const id = detail.payload?.id
           if (typeof id !== 'string') return
+          if (!['tab-first', 'tab-left', 'tab-right', 'tab-last'].includes(detail.action)) return
+          // @dxy修改 2026-12-21: 原生菜单动作已选中，收起为它保持挂载的隐藏折叠框
+          closeRestore()
           if (detail.action === 'tab-first') moveTab(id, 'first')
           else if (detail.action === 'tab-left') moveTab(id, -1)
           else if (detail.action === 'tab-right') moveTab(id, 1)
@@ -853,17 +864,21 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const openTabMenu = (event, id) => {
         event.preventDefault()
         event.stopPropagation()
-        setRestoreOpen(false)
+        // @dxy修改 2026-12-21: 折叠框内右键不能立刻卸载触发器，否则 DSH 原生菜单会因焦点锚点消失而秒关
+        const fromRestore = event.currentTarget instanceof Element && event.currentTarget.closest('.wt-tabs-restore') !== null
+        if (fromRestore) setRestoreHiddenForMenu(true)
+        else closeRestore()
         setMenu(null)
         const index = visibleIds.indexOf(id)
         host.openMenu({ kind: 'workspaceTree.tab', value: { id, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1 } }, { x: event.clientX, y: event.clientY })
       }
       const toggleRestore = event => {
         if (overflowIds.length === 0) return
-        if (restoreOpen) { setRestoreOpen(false); return }
+        if (restoreOpen && !restoreHiddenForMenu) { closeRestore(); return }
         const box = event.currentTarget.getBoundingClientRect()
         setRestorePos({ left: Math.max(8, Math.min(box.right - 264, window.innerWidth - 272)), top: Math.min(box.bottom + 6, Math.max(8, window.innerHeight - 130)) })
         setMenu(null)
+        setRestoreHiddenForMenu(false)
         setRestoreOpen(true)
       }
 
@@ -892,7 +907,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
               key: 'wt-tab:' + id, role: 'tab', tabIndex: 0, 'aria-selected': active,
               'data-wt-tab-id': id, 'data-wt-tab-active': active ? 'true' : undefined,
               className: 'wt-tab' + (active ? ' wt-tab-active' : '') + (focusedActive ? ' wt-tab-active-focused' : ''), title: `${title} (${mode.title})`,
-              onClick: () => { setMenu(null); setRestoreOpen(false); switchTab(id) },
+              onClick: () => { setMenu(null); closeRestore(); switchTab(id) },
               onKeyDown: event => {
                 if (event.target !== event.currentTarget) return
                 if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchTab(id) }
@@ -907,7 +922,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             }, '×'))
           })),
           overflowIds.length === 0 ? null : h('button', {
-            type: 'button', className: 'wt-tabs-more', 'aria-expanded': restoreOpen, 'aria-label': t('tabList'), title: t('tabList'),
+            type: 'button', className: 'wt-tabs-more', 'aria-expanded': restoreOpen && !restoreHiddenForMenu, 'aria-label': t('tabList'), title: t('tabList'),
             onClick: toggleRestore,
           }, h(Icon, { name: 'chevron-down', size: 13 }))),
         menu === null || byId[menu.id] === undefined ? null : h('div', {
@@ -929,7 +944,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           type: 'button', role: 'menuitem', className: 'wt-menu-item', disabled: menuIndex < 0 || menuIndex >= visibleIds.length - 1,
           onClick: () => moveTab(menu.id, 'last'),
         }, '⇥ ', t('tabMoveLast'))),
-        restoreOpen && overflowIds.length > 0 ? h('div', { className: 'wt-tabs-restore', style: { left: `${restorePos.left}px`, top: `${restorePos.top}px` }, role: 'dialog', 'aria-label': t('tabRestoreTitle') },
+        restoreOpen && overflowIds.length > 0 ? h('div', { className: 'wt-tabs-restore', style: { left: `${restorePos.left}px`, top: `${restorePos.top}px`, visibility: restoreHiddenForMenu ? 'hidden' : undefined }, 'aria-hidden': restoreHiddenForMenu ? 'true' : undefined, role: 'dialog', 'aria-label': t('tabRestoreTitle') },
           h('div', { className: 'wt-tabs-restore-head' }, t('tabRestoreTitle')),
           h('div', { className: 'wt-tabs-restore-list' }, overflowIds.map(id => {
             const row = byId[id]
