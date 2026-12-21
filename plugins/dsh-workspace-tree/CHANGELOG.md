@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.6] - 2026-12-21
+
+### Fixed
+
+- Right-clicking a tab inside the overflow dropdown no longer makes the dropdown vanish without a usable menu. DSH's native context menu closes itself when its focused trigger is unmounted, so the overflow popup now stays mounted and `visibility:hidden` while that menu is open, then resets when the menu action is selected or the popup is reopened/closed. Visible-tab right-click behavior is unchanged.
+
 ## [1.4.5] - 2026-12-21
 
 ### Fixed
