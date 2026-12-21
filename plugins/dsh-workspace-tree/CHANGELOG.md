@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.1] - 2026-12-21
+
+### Fixed
+
+- The active-directory gray highlight now follows DSH's actual current main binding (`ctx.uiSession.adapter.current`), instead of taking the first session with `retainedBy.mainView > 0`. Switching top tabs silently moves the gray background to the newly displayed session's directory with no automatic expand, list refresh, or scrolling; the locate button remains the only action that expands/scrolls to reveal a hidden or collapsed directory.
+
+## [1.5.0] - 2026-12-21
+
+### Added
+
+- Right-click rename for sessions in the native `workspaceTree.tab` menu (visible tabs and overflow entries) and the `workspaceTree.session` menu (sidebar hover lists and archived rows). The plugin dialog calls DSH's official session rename path through `ctx.sessions.using(...).binding.session.rename`, so titles update in DSH's own session state without rewriting session files.
+- A locate button beside refresh and add-workspace in the workspace header. It finds the conversation currently shown in the main view, expands the owning workspace and any collapsed ancestor folders, loads missing directory listings, and scrolls the exact directory row into view.
+- The exact directory recorded for the active session keeps a subtle gray background while a conversation is displayed; subdirectories and ancestors are not highlighted.
+
+### Fixed
+
+- Hover session-list positioning now follows the actual count element. It recomputes on directory scrolling, viewport changes, and popup content resizing instead of keeping stale viewport coordinates from when the list first opened.
+
 ## [1.4.7] - 2026-12-21
 
 ### Fixed

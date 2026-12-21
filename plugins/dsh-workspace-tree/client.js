@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
       heading: '工作区', addWorkspace: '新建工作区', loading: '正在读取工作区…',
       emptyTitle: '还没有工作区', emptyHint: '点击右上角 +，先命名再选择要绑定的文件夹。',
       emptyButton: '新增工作区', noSessions: '暂无会话', newSession: '新建会话', newFolder: '新建文件夹',
-      deleteFolder: '删除空文件夹', openFolder: '打开资源文件夹', renameWorkspace: '重命名工作区',
+      deleteFolder: '删除空文件夹', openFolder: '打开资源文件夹', renameWorkspace: '重命名工作区', renameSession: '重命名会话', sessionNamePlaceholder: '会话名称',
       removeWorkspace: '移除工作区（保留文件与会话）', deleteSession: '删除会话', rootPath: '根目录',
       purgeWorkspace: '删除异常工作区并清除会话', confirmPurgeWorkspace: '将永久删除该工作区的全部会话记录，用户项目文件不会删除。受影响会话数量：',
       noticePurged: '异常工作区及对应会话已清除', purgeHasRunning: '该工作区还有运行中的会话，请先全部停止',
@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
       confirmRemoveWorkspace: '确定移除这个工作区吗？只删除这个工作区及其目录关联，不删除目录文件或会话历史。',
       confirmUnbindDirectory: '确定解除这个目录与工作区的绑定吗？不会删除目录文件或会话历史。',
       confirmDeleteFolder: '确定删除这个空文件夹吗？',
-      noticeAdded: '工作区已新增并绑定目录', noticeFolderCreated: '文件夹已创建', noticeRenamed: '工作区已重命名',
+      noticeAdded: '工作区已新增并绑定目录', noticeFolderCreated: '文件夹已创建', noticeRenamed: '工作区已重命名', noticeSessionRenamed: '会话已重命名',
       noticeRemoved: '工作区已移除（文件与会话保留）', noticeFolderDeleted: '空文件夹已删除',
       changeWorkspace: '更换工作区', changeWorkspaceTitle: '更换所属工作区',
       changeWorkspaceHint: '只修改目录与工作区的归属关系，不移动、复制或删除磁盘文件，也不修改会话历史。',
@@ -51,6 +51,7 @@ window.__ModuleLoader__.load({
       pickerNewSessionHint: '从已绑定工作区的目录树中选择一个具体文件夹作为新会话的工作目录。',
       errorLoad: '读取工作区失败', busy: '正在处理…', sessions: '会话', addWorkspaceShort: '新增工作区', emptyDir: '（空目录）',
       workspaceFolderLabel: '工作区目录', refresh: '实时同步', openSessionAria: '打开会话',
+      locateActiveDir: '定位当前会话目录', locateNoSession: '当前没有打开的会话窗口', locateUnbound: '当前会话所在目录未绑定到此工作树', locateNotFound: '未能展开当前会话目录，请刷新目录后重试',
       tabsAria: '已打开的会话', tabMinimize: '最小化（后台继续运行）', tabMoveLeft: '左移', tabMoveRight: '右移',
       tabMoveFirst: '移到头部', tabMoveLast: '移到末尾', tabList: '展开未显示的页签', tabRestoreTitle: '未显示的页签',
     }
@@ -58,7 +59,7 @@ window.__ModuleLoader__.load({
       heading: 'Workspaces', addWorkspace: 'New workspace', loading: 'Loading workspaces…',
       emptyTitle: 'No workspaces yet', emptyHint: 'Click + in the top-right corner, name it, then choose the folder to bind.',
       emptyButton: 'Add workspace', noSessions: 'No sessions', newSession: 'New session', newFolder: 'New folder',
-      deleteFolder: 'Delete empty folder', openFolder: 'Open in file explorer', renameWorkspace: 'Rename workspace',
+      deleteFolder: 'Delete empty folder', openFolder: 'Open in file explorer', renameWorkspace: 'Rename workspace', renameSession: 'Rename session', sessionNamePlaceholder: 'Session name',
       removeWorkspace: 'Remove workspace (keep files and sessions)', deleteSession: 'Delete session', rootPath: 'root',
       purgeWorkspace: 'Delete abnormal workspace and its sessions', confirmPurgeWorkspace: 'This permanently deletes every session record in this workspace. User project files are not deleted. Affected sessions: ',
       noticePurged: 'Abnormal workspace and its sessions removed', purgeHasRunning: 'This workspace still has running sessions. Stop all of them first.',
@@ -75,7 +76,7 @@ window.__ModuleLoader__.load({
       confirmRemoveWorkspace: 'Remove this workspace and its directory links? Bound files and session history are kept.',
       confirmUnbindDirectory: 'Unbind this directory from the workspace? Its files and session history are kept.',
       confirmDeleteFolder: 'Delete this empty folder?',
-      noticeAdded: 'Workspace added and bound to its folder', noticeFolderCreated: 'Folder created', noticeRenamed: 'Workspace renamed',
+      noticeAdded: 'Workspace added and bound to its folder', noticeFolderCreated: 'Folder created', noticeRenamed: 'Workspace renamed', noticeSessionRenamed: 'Session renamed',
       noticeRemoved: 'Workspace removed (files and sessions kept)', noticeFolderDeleted: 'Empty folder deleted',
       changeWorkspace: 'Change workspace', changeWorkspaceTitle: 'Change owning workspace',
       changeWorkspaceHint: 'Only changes which workspace owns this directory. No files are moved, copied, or deleted, and session history is unchanged.',
@@ -91,6 +92,7 @@ window.__ModuleLoader__.load({
       pickerNewSessionHint: 'Choose a specific folder from the bound workspace tree as the new session working directory.',
       errorLoad: 'Failed to load workspaces', busy: 'Working…', sessions: 'sessions', addWorkspaceShort: 'Add workspace', emptyDir: '(empty folder)',
       workspaceFolderLabel: 'Workspace folder', refresh: 'Live sync', openSessionAria: 'Open session',
+      locateActiveDir: 'Locate current session folder', locateNoSession: 'No session window is open', locateUnbound: 'The current session folder is not bound to this workspace tree', locateNotFound: 'Could not reveal the current session folder. Refresh directories and try again.',
       tabsAria: 'Open sessions', tabMinimize: 'Minimize (keeps running in background)', tabMoveLeft: 'Move left', tabMoveRight: 'Move right',
       tabMoveFirst: 'Move to start', tabMoveLast: 'Move to end', tabList: 'Show hidden tabs', tabRestoreTitle: 'Hidden tabs',
     }
@@ -164,6 +166,9 @@ window.__ModuleLoader__.load({
 .wt-row,.wt-file-row{gap:var(--dsh-sidebar-label-gap, 6px);height:32px;min-height:32px;padding-top:0;padding-bottom:0;border-radius:var(--dsw-radius-md, 8px);font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary)}
 .wt-row:hover,.wt-file-row:hover{background:var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2))}
 .wt-row:active,.wt-file-row:active{background:var(--dsw-alias-interactive-bg-pressed, var(--dsw-alias-bg-layer-2))}
+/* 2026-12-21 @dxy: 当前会话所属目录用淡灰底持续标识，定位按钮滚动到该行 */
+.wt-row.wt-active-dir,.wt-row.wt-active-dir:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
+.wt-row.wt-active-dir:active{background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
 .wt-row.wt-dir-missing,.wt-row.wt-dir-missing:hover,.wt-row.wt-dir-missing:active{color:var(--dsw-alias-state-error-primary)}
 .wt-row.wt-dir-missing .wt-chevron,.wt-row.wt-dir-missing [data-icon="folder"],.wt-row.wt-dir-missing [data-icon="folder-open"],.wt-row.wt-dir-missing .wt-count{color:var(--dsw-alias-state-error-primary)}
 .wt-file-row{height:30px;min-height:30px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}
@@ -313,6 +318,21 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const r = normPath(root)
       return c === r || c.startsWith(r + '\\')
     }
+    // @dxy 2026-12-21: 返回从已绑定根目录到目标目录的逐级路径，供定位展开祖先目录
+    function directoryPathChain(root, target) {
+      const rawRoot = String(root).replace(/[\\/]+$/, '')
+      const rawTarget = String(target).replace(/[\\/]+$/, '')
+      const normalizedRoot = normPath(rawRoot)
+      const normalizedTarget = normPath(rawTarget)
+      if (normalizedTarget !== normalizedRoot && !normalizedTarget.startsWith(normalizedRoot + '\\')) return []
+      const chain = [rawRoot]
+      let cursor = rawRoot
+      for (const part of rawTarget.slice(rawRoot.length).split(/[\\/]+/).filter(Boolean)) {
+        cursor += '\\' + part
+        chain.push(cursor)
+      }
+      return chain
+    }
     function sessionDirectory(session) {
       return typeof session?.directory === 'string' && session.directory.length > 0 ? session.directory : session?.cwd
     }
@@ -343,6 +363,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         case 'edit': return h('svg', common, h('path', { d: 'M12 20h9' }), h('path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z' }))
         case 'message': return h('svg', common, h('path', { d: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z' }))
         case 'refresh': return h('svg', common, h('path', { d: 'M20 11a8 8 0 0 0-14.6-4.2L4 8' }), h('path', { d: 'M4 4v4h4' }), h('path', { d: 'M4 13a8 8 0 0 0 14.6 4.2L20 16' }), h('path', { d: 'M20 20v-4h-4' }))
+        case 'locate': return h('svg', common, h('circle', { cx: 12, cy: 12, r: 7 }), h('circle', { cx: 12, cy: 12, r: 2.2 }), h('path', { d: 'M12 2v3M12 19v3M2 12h3M19 12h3' }))
         case 'check': return h('svg', common, h('path', { d: 'M5 12.5l4.2 4.2L19 7' }))
         case 'archive': return h('svg', common, h('path', { d: 'M4 5h16v4H4zM6 9v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9M10 13h4' }))
         case 'copy': return h('svg', common, h('rect', { x: 8, y: 8, width: 12, height: 12, rx: 2 }), h('path', { d: 'M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2' }))
@@ -866,9 +887,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           const detail = event?.detail ?? {}
           const id = detail.payload?.id
           if (typeof id !== 'string') return
-          if (!['tab-first', 'tab-left', 'tab-right', 'tab-last'].includes(detail.action)) return
-          // @dxy修改 2026-12-21: 原生菜单动作已选中，收起为它保持挂载的隐藏折叠框
+          if (!['rename-session', 'tab-first', 'tab-left', 'tab-right', 'tab-last'].includes(detail.action)) return
+          // @dxy修改 2026-12-21: 原生菜单动作已选中，收起为它保持挂载的可见折叠框
           closeRestore()
+          if (detail.action === 'rename-session') return
           if (detail.action === 'tab-first') moveTab(id, 'first')
           else if (detail.action === 'tab-left') moveTab(id, -1)
           else if (detail.action === 'tab-right') moveTab(id, 1)
@@ -886,7 +908,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         else closeRestore()
         setMenu(null)
         const index = visibleIds.indexOf(id)
-        host.openMenu({ kind: 'workspaceTree.tab', value: { id, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1 } }, { x: event.clientX, y: event.clientY })
+        const currentTitle = typeof byId[id]?.title === 'string' ? byId[id].title.trim() : ''
+        host.openMenu({ kind: 'workspaceTree.tab', value: { id, currentTitle, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1 } }, { x: event.clientX, y: event.clientY })
       }
       const toggleRestore = event => {
         if (overflowIds.length === 0) return
@@ -1106,6 +1129,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [notice, setNotice] = useState(null)
       const [menu, setMenu] = useState(null)
       const [popover, setPopover] = useState(null)
+      // @dxy 2026-12-21: 实时会话快照用于识别主会话窗口当前显示的会话，不依赖500ms状态轮询
+      const [sessionSnapshot, setSessionSnapshot] = useState(() => host.getSnapshot())
+      // @dxy修改 2026-12-21: 旧版遍历 retainedBy 取第一个；改用 DSH 官方当前会话绑定，页签切换后灰底同步而不滚动
+      const [currentSessionId, setCurrentSessionId] = useState(() => host.getCurrentSessionId())
       const [nativeMenuOpen, setNativeMenuOpen] = useState(false)
       const menuWasOpen = useRef(false)
       const nativeMenuOpenRef = useRef(false)
@@ -1128,6 +1155,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const menuRef = useRef(null)
       const rootRef = useRef(null)
       const dialogInputRef = useRef(null)
+      const popoverRef = useRef(null)
 
       const notify = useCallback((text, kind = 'ok') => {
         // Successful operations are silent: inserted notice rows changed the
@@ -1144,6 +1172,22 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const dispose = host.subscribeMenu(sync)
         return typeof dispose === 'function' ? dispose : undefined
       }, [host])
+      // @dxy 2026-12-21: 跟随 DSH 会话快照，切换会话或重命名后立即刷新当前目录高亮
+      useEffect(() => {
+        let alive = true
+        const sync = () => { if (alive) setSessionSnapshot(host.getSnapshot()) }
+        sync()
+        const dispose = host.subscribe(sync)
+        return () => { alive = false; if (typeof dispose === 'function') dispose() }
+      }, [host])
+      // @dxy 2026-12-21: uiSession 当前绑定变化即切换了显示的会话；只重算高亮目录，不展开、不滚动
+      useEffect(() => {
+        let alive = true
+        const sync = () => { if (alive) setCurrentSessionId(host.getCurrentSessionId()) }
+        sync()
+        const dispose = host.subscribeCurrentSession(sync)
+        return () => { alive = false; if (typeof dispose === 'function') dispose() }
+      }, [host])
       useEffect(() => {
         if (nativeMenuOpen) { menuWasOpen.current = true; clearHideTimer() }
         else if (menuWasOpen.current) { menuWasOpen.current = false; scheduleHide() }
@@ -1159,6 +1203,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           const action = detail.action
           const p = detail.payload ?? {}
           if (action === 'new-session') { setPopover(null); void createSession(p.path); return }
+          if (action === 'rename-session') {
+            const listed = (state.sessions ?? []).find(session => session.id === p.id)
+            const currentTitle = typeof p.currentTitle === 'string' ? p.currentTitle : typeof listed?.title === 'string' ? listed.title.trim() : ''
+            setPopover(null)
+            setDialog({ kind: 'renameSession', id: p.id, value: currentTitle })
+            return
+          }
           if (action === 'new-folder') { setDialog({ kind: 'newFolder', parent: p.path, value: '' }); return }
           if (action === 'delete-folder') { void deleteFolder(p.path, false); return }
           if (action === 'open-folder') { void openFolder(p.path); return }
@@ -1344,6 +1395,18 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }
         return [...unique.values()].sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0))
       }, [state.sessions])
+      // @dxy 2026-12-21: 当前主会话视图实际显示的会话才参与目录高亮与定位
+      const retainedLiveRow = Object.values(sessionSnapshot?.byId ?? {}).find(row => (row.retainedBy?.mainView ?? 0) > 0)
+      const activeSessionId = typeof currentSessionId === 'string' && currentSessionId.length > 0
+        ? currentSessionId
+        : retainedLiveRow === undefined ? null : retainedLiveRow.id ?? retainedLiveRow.sessionId ?? null
+      const retainedActiveRow = retainedLiveRow !== undefined && (retainedLiveRow.id ?? retainedLiveRow.sessionId) === activeSessionId ? retainedLiveRow : undefined
+      const activeLiveRow = activeSessionId === null ? undefined : sessionSnapshot?.byId?.[activeSessionId] ?? retainedActiveRow
+      const activeListed = activeSessionId === null ? undefined : (state.sessions ?? []).find(session => session.id === activeSessionId)
+      const conversationShown = (host.getPanelInfo?.()?.activePanelId ?? null) === null
+      const activeDirectoryRaw = conversationShown && activeSessionId !== null ? sessionDirectory(activeListed ?? activeLiveRow ?? {}) : null
+      const activeDirectory = typeof activeDirectoryRaw === 'string' && activeDirectoryRaw.length > 0 ? activeDirectoryRaw : null
+      const activeDirectoryKey = activeDirectory === null ? null : normPath(activeDirectory)
 
       const refreshSoon = useCallback(() => setTick(value => value + 1), [])
       const refreshDirectoryNow = useCallback(async dir => {
@@ -1410,6 +1473,36 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           }
         }
       }, [refreshing, refreshCompleted, notify])
+      // @dxy 2026-12-21: 定位到当前会话目录；按需展开项目与各级祖先目录，补读目录缓存后滚动到高亮行
+      async function locateActiveDirectory() {
+        if (activeDirectory === null) { notify(t('locateNoSession'), 'error'); return }
+        let match = null
+        for (const workspace of state.workspaces ?? []) {
+          for (const directory of workspace.directories ?? []) {
+            const chain = directoryPathChain(directory.path, activeDirectory)
+            if (chain.length === 0) continue
+            const rootLength = normPath(directory.path).length
+            if (match === null || rootLength > match.rootLength) match = { workspaceId: workspace.id, chain, rootLength }
+          }
+        }
+        if (match === null) { notify(t('locateUnbound'), 'error'); return }
+        const ancestors = match.chain.slice(0, -1)
+        setExpandedProjects(prev => ({ ...prev, [match.workspaceId]: true }))
+        setExpandedDirs(prev => {
+          const next = { ...prev }
+          for (const path of ancestors) next[path] = true
+          return next
+        })
+        await Promise.all(ancestors.map(path => refreshDirectoryNow(path)))
+        let attempts = 0
+        const reveal = () => {
+          const row = rootRef.current?.querySelector?.('.wt-row.wt-active-dir')
+          if (row) { row.scrollIntoView({ block: 'center', inline: 'nearest' }); return }
+          if (attempts++ < 120) requestAnimationFrame(reveal)
+          else notify(t('locateNotFound'), 'error')
+        }
+        requestAnimationFrame(reveal)
+      }
       const clearHideTimer = useCallback(() => {
         if (hideTimer.current !== null) { clearTimeout(hideTimer.current); hideTimer.current = null }
       }, [])
@@ -1421,15 +1514,62 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           setPopover(current => current?.pinned === true ? current : null)
         }, 200)
       }, [clearHideTimer])
+      // @dxy修改 2026-12-21: 旧逻辑只在展开时记录一次视口坐标，目录滚动后弹框会远离计数；改为按真实计数元素实时定位
+      const positionPopover = useCallback(anchor => {
+        const rect = anchor.getBoundingClientRect()
+        const box = popoverRef.current
+        const viewportWidth = window.innerWidth || 1200
+        const viewportHeight = window.innerHeight || 800
+        const width = box?.offsetWidth || Math.min(284, viewportWidth - 24)
+        const height = box?.offsetHeight || 0
+        const margin = 8
+        let left = rect.right + margin
+        if (left + width > viewportWidth - margin) {
+          const onLeft = rect.left - width - margin
+          left = onLeft >= margin ? onLeft : Math.max(margin, viewportWidth - width - margin)
+        }
+        let top = rect.top - 4
+        if (height > 0 && top + height > viewportHeight - margin) top = viewportHeight - margin - height
+        return { left: Math.round(Math.max(margin, left)), top: Math.round(Math.max(margin, top)) }
+      }, [])
       const showPopover = useCallback((event, path, title, pinned = false, workspaceId = null) => {
         if (nativeMenuOpenRef.current) return
         clearHideTimer()
-        const rect = event.currentTarget.getBoundingClientRect()
-        const width = 284
-        const left = Math.max(8, Math.min(rect.right + 8, (window.innerWidth || 1200) - width - 8))
-        const top = Math.max(8, Math.min(rect.top - 4, (window.innerHeight || 800) - 350))
-        setPopover({ path, title, left, top, pinned, workspaceId })
-      }, [clearHideTimer])
+        const anchor = event.currentTarget
+        const position = positionPopover(anchor)
+        setPopover({ path, title, anchor, left: position.left, top: position.top, pinned, workspaceId })
+      }, [clearHideTimer, positionPopover])
+      // @dxy 2026-12-21: 弹框显示期间跟随计数锚点，目录滚动、窗口缩放或列表高度变化后立即重算位置
+      useLayoutEffect(() => {
+        if (popover === null) return undefined
+        const anchor = popover.anchor
+        if (!(anchor instanceof Element)) return undefined
+        let frame = 0
+        const place = () => {
+          if (!anchor.isConnected) {
+            setPopover(current => current?.anchor === anchor ? null : current)
+            return
+          }
+          const next = positionPopover(anchor)
+          setPopover(current => current !== null && current.anchor === anchor && (current.left !== next.left || current.top !== next.top) ? { ...current, ...next } : current)
+        }
+        const schedule = () => {
+          cancelAnimationFrame(frame)
+          frame = requestAnimationFrame(place)
+        }
+        place()
+        window.addEventListener('scroll', schedule, true)
+        window.addEventListener('resize', schedule)
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+        observer?.observe(anchor)
+        if (popoverRef.current !== null) observer?.observe(popoverRef.current)
+        return () => {
+          cancelAnimationFrame(frame)
+          window.removeEventListener('scroll', schedule, true)
+          window.removeEventListener('resize', schedule)
+          observer?.disconnect()
+        }
+      }, [popover?.anchor, popover?.path, popover?.workspaceId, positionPopover])
 
       const sessionTitle = useCallback(session => {
         const title = typeof session.title === 'string' && session.title.trim().length > 0 ? session.title.trim() : t('newSession')
@@ -1674,6 +1814,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             await api.createFolder(dialog.parent, value)
             setExpandedDirs(prev => ({ ...prev, [dialog.parent]: true }))
             setDialog(null)
+      } else if (dialog.kind === 'renameSession') {
+        // @dxy 2026-12-21: 走 DSH 原生会话重命名能力，仅改名，不改目录绑定或历史正文
+        await host.renameSession(dialog.id, value.trim())
+        setDialog(null)
       } else if (dialog.kind === 'renameWorkspace') {
         await api.renameWorkspace(dialog.id, value)
         setDialog(null)
@@ -1681,7 +1825,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         await api.moveDirectory(dialog.fromId, value, dialog.path)
         setDialog(null)
       }
-      }, dialog.kind === 'newFolder' ? t('noticeFolderCreated') : dialog.kind === 'moveWorkspace' ? t('noticeWorkspaceChanged') : t('noticeRenamed'))
+      }, dialog.kind === 'newFolder' ? t('noticeFolderCreated') : dialog.kind === 'renameSession' ? t('noticeSessionRenamed') : dialog.kind === 'moveWorkspace' ? t('noticeWorkspaceChanged') : t('noticeRenamed'))
       }
 
       function bindingForPath(target) {
@@ -1718,7 +1862,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event.stopPropagation()
         clearHideTimer()
         const listed = (state.sessions ?? []).find(item => item.id === session.id) ?? session
-        host.openMenu({ kind: 'workspaceTree.session', value: { id: session.id, path: folderPath, title: folderTitle, archived: session.archived === true, running: listed.running === true } }, { x: event.clientX, y: event.clientY })
+        host.openMenu({ kind: 'workspaceTree.session', value: { id: session.id, path: folderPath, title: folderTitle, currentTitle: typeof session.title === 'string' ? session.title.trim() : '', archived: session.archived === true, running: listed.running === true } }, { x: event.clientX, y: event.clientY })
       }
       function startSessionRelocation(session) {
         if (session.running === true) { notify(t('pickerBlockedRunning'), 'error'); return }
@@ -1791,6 +1935,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           ? sessionsForWorkspace(popoverWorkspace)
           : sessionsFor(popover.path)
         return h('div', {
+          ref: popoverRef,
           className: 'wt-popover' + (nativeMenuOpen ? ' wt-popover-suppressed' : ''), role: 'dialog', 'aria-label': `${popover.title} · ${t('sessions')}`,
           style: { left: `${popover.left}px`, top: `${popover.top}px` },
           onMouseEnter: clearHideTimer, onMouseLeave: scheduleHide, onPointerEnter: clearHideTimer, onPointerLeave: scheduleHide,
@@ -1818,15 +1963,15 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }, h('form', { className: 'wt-dialog', role: 'dialog', 'aria-modal': true, onSubmit: submitDialog,
         onKeyDown: event => { if (event.key === 'Escape' && !actionBusy) setDialog(null) },
       },
-      h('h3', { className: 'wt-dialog-title' }, dialog.kind === 'moveWorkspace' ? t('changeWorkspaceTitle') : dialog.kind === 'newFolder' ? t('folderNameTitle') : dialog.kind === 'createWorkspace' ? t('createWorkspaceTitle') : t('renameTitle')),
+      h('h3', { className: 'wt-dialog-title' }, dialog.kind === 'renameSession' ? t('renameSession') : dialog.kind === 'moveWorkspace' ? t('changeWorkspaceTitle') : dialog.kind === 'newFolder' ? t('folderNameTitle') : dialog.kind === 'createWorkspace' ? t('createWorkspaceTitle') : t('renameTitle')),
       dialog.kind === 'moveWorkspace' ? h('p', { className: 'wt-message' }, t('changeWorkspaceHint')) : null,
       dialog.kind === 'moveWorkspace' ? h('select', {
         className: 'wt-input', 'aria-label': t('chooseTargetWorkspace'), value: dialog.value,
         onChange: event => { const value = event.target.value; setDialog(prev => prev === null ? null : { ...prev, value }) },
       }, (state.workspaces ?? []).filter(workspace => workspace.id !== dialog.fromId).map(workspace => h('option', { key: workspace.id, value: workspace.id }, workspace.title))) : h('input', {
         ref: dialogInputRef, className: 'wt-input', type: 'text', value: dialog.value,
-        placeholder: dialog.kind === 'newFolder' ? t('folderNamePlaceholder') : dialog.kind === 'createWorkspace' ? t('createWorkspacePlaceholder') : t('workspaceNamePlaceholder'),
-        'aria-label': dialog.kind === 'newFolder' ? t('folderNamePlaceholder') : dialog.kind === 'createWorkspace' ? t('createWorkspacePlaceholder') : t('workspaceNamePlaceholder'),
+        placeholder: dialog.kind === 'renameSession' ? t('sessionNamePlaceholder') : dialog.kind === 'newFolder' ? t('folderNamePlaceholder') : dialog.kind === 'createWorkspace' ? t('createWorkspacePlaceholder') : t('workspaceNamePlaceholder'),
+        'aria-label': dialog.kind === 'renameSession' ? t('sessionNamePlaceholder') : dialog.kind === 'newFolder' ? t('folderNamePlaceholder') : dialog.kind === 'createWorkspace' ? t('createWorkspacePlaceholder') : t('workspaceNamePlaceholder'),
         onChange: event => { const value = event.target.value; setDialog(prev => prev === null ? null : { ...prev, value }) },
       }),
       h('div', { className: 'wt-dialog-actions' },
@@ -1847,11 +1992,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           if (entry.type === 'dir') {
             const open = expandedDirs[entry.path] === true
             const missing = Boolean(dirErrors[entry.path])
+            const activeDirectoryRow = activeDirectoryKey !== null && normPath(entry.path) === activeDirectoryKey
             const group = sessionsFor(entry.path)
             const countText = countLabel(group)
             nodes.push(h(Fragment, { key: entry.path },
               h('button', {
-                type: 'button', className: 'wt-row wt-folder-row' + (missing ? ' wt-dir-missing' : ''), style: indent, 'aria-expanded': open, 'aria-invalid': missing ? 'true' : undefined,
+                type: 'button', className: 'wt-row wt-folder-row' + (missing ? ' wt-dir-missing' : '') + (activeDirectoryRow ? ' wt-active-dir' : ''), style: indent, 'aria-expanded': open, 'aria-invalid': missing ? 'true' : undefined, 'data-wt-active-dir': activeDirectoryRow ? 'true' : undefined,
                 onClick: () => {
                   const next = !open
                   setExpandedDirs(prev => ({ ...prev, [entry.path]: next }))
@@ -1894,6 +2040,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         h('div', { className: 'wt-head' },
           h('span', { className: 'wt-head-title' }, t('heading')),
           h('span', { className: 'wt-head-actions' },
+            // @dxy 2026-12-21: 定位按钮与刷新、新建工作区并列；无当前会话窗口时禁用
+            h('button', {
+              type: 'button', className: 'wt-icon-btn wt-locate-btn',
+              title: activeDirectory === null ? t('locateNoSession') : t('locateActiveDir'),
+              'aria-label': activeDirectory === null ? t('locateNoSession') : t('locateActiveDir'),
+              disabled: actionBusy || activeDirectory === null, onClick: () => void locateActiveDirectory(),
+            }, h(Icon, { name: 'locate', size: 15 })),
             h('button', {
               type: 'button',
               className: 'wt-icon-btn wt-refresh-btn' + (refreshing ? ' wt-spinning' : '') + (refreshCompleted ? ' wt-refresh-done' : ''),
@@ -1944,11 +2097,12 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
                     const name = pathValue.split(/[\\/]/).filter(Boolean).pop() || pathValue
                     const directoryOpen = expandedDirs[pathValue] === true
                     const directoryMissing = Boolean(dirErrors[pathValue]) || (state.missingDirectories ?? []).some(entry => normPath(entry.path) === normPath(pathValue))
+                    const activeDirectoryRow = activeDirectoryKey !== null && normPath(pathValue) === activeDirectoryKey
                     const group = sessionsFor(pathValue)
                     const countText = countLabel(group)
                     return h(Fragment, { key: workspace.id + ':' + pathValue },
                       h('button', {
-                        type: 'button', className: 'wt-row wt-directory-row' + (directoryMissing ? ' wt-dir-missing' : ''), style: { paddingLeft: '30px' }, 'aria-expanded': directoryOpen, 'aria-invalid': directoryMissing ? 'true' : undefined,
+                        type: 'button', className: 'wt-row wt-directory-row' + (directoryMissing ? ' wt-dir-missing' : '') + (activeDirectoryRow ? ' wt-active-dir' : ''), style: { paddingLeft: '30px' }, 'aria-expanded': directoryOpen, 'aria-invalid': directoryMissing ? 'true' : undefined, 'data-wt-active-dir': activeDirectoryRow ? 'true' : undefined,
                         onClick: () => {
                           const next = !directoryOpen
                           setExpandedDirs(prev => ({ ...prev, [pathValue]: next }))
@@ -2010,7 +2164,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 
     return {
       // @dxy修改 2026-12-21: 注入原生 layout 服务，通用识别任意插件主面板
-      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight', 'contextMenus', 'layout'],
+      // @dxy修改 2026-12-21: 增注 uiSession，读取 DSH 当前实际显示的主会话
+      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight', 'contextMenus', 'layout', 'uiSession'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
@@ -2075,8 +2230,16 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           // @dxy 2026-12-21: DSH 原生当前主面板状态；activePanelId 为 null 才是会话页
           getPanelInfo: () => ctx.layout.panelInfo.getSnapshot(),
           subscribePanel: listener => ctx.layout.panelInfo.subscribe(listener),
+          // @dxy 2026-12-21: DSH uiSession 当前主绑定 key 即当前显示的会话 id；比遍历 retainedBy 更准确
+          getCurrentSessionId: () => ctx.uiSession.adapter.current.getSnapshot().key ?? null,
+          subscribeCurrentSession: listener => ctx.uiSession.adapter.current.subscribe(listener),
           archiveSession: sessionId => ctx.uiWorkspace.archiveSession(sessionId),
           unarchiveSession: sessionId => ctx.uiWorkspace.unarchiveSession(sessionId),
+          // @dxy 2026-12-21: 复用 DSH 官方会话重命名通道（与原生重命名对话框同一 API），不手改会话文件
+          renameSession: async (sessionId, title) => {
+            const result = await ctx.sessions.using(sessionId, { source: 'workspaceOperation' }, reference => reference.binding.session.rename(title))
+            if (!result.ok) throw new Error(result.error.message)
+          },
           openFile: filePath => {
             const snapshot = ctx.sessions?.list?.getSnapshot?.()
             const current = Object.values(snapshot?.byId ?? {}).find(row => (row.retainedBy?.mainView ?? 0) > 0)
@@ -2130,6 +2293,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           resolve: v => {
             return [
               menuAction('new-session', 'newSession', () => dispatchMenu('new-session', v)),
+              menuAction('rename-session', 'renameSession', () => dispatchMenu('rename-session', v)),
               menuAction('copy-session-id', 'copySessionId', () => dispatchMenu('copy-session-id', v)),
               menuAction('change-session-directory', 'changeSessionDirectory', () => dispatchMenu('change-session-directory', v)),
               menuAction(v.archived ? 'unarchive-session' : 'archive-session', v.archived ? 'unarchiveSession' : 'archiveSession', () => dispatchMenu('toggle-archive-session', v)),
@@ -2140,7 +2304,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         ctx.effect(() => ctx.contextMenus.register({
           id: 'workspaceTree.tab', target: 'workspaceTree.tab', order: 100,
           resolve: v => [
-            menuAction('tab-first', 'tabMoveFirst', () => dispatchMenu('tab-first', v), { disabled: v.canLeft !== true }),
+            menuAction('rename-session', 'renameSession', () => dispatchMenu('rename-session', v)),
+            menuAction('tab-first', 'tabMoveFirst', () => dispatchMenu('tab-first', v), { disabled: v.canLeft !== true, separatorBefore: true }),
             menuAction('tab-left', 'tabMoveLeft', () => dispatchMenu('tab-left', v), { disabled: v.canLeft !== true }),
             menuAction('tab-right', 'tabMoveRight', () => dispatchMenu('tab-right', v), { disabled: v.canRight !== true }),
             menuAction('tab-last', 'tabMoveLast', () => dispatchMenu('tab-last', v), { disabled: v.canRight !== true }),
