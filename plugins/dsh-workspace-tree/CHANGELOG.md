@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.4] - 2026-12-21
+
+### Changed
+
+- Running/total session counts now follow the workspace, directory, or folder name inline (for example `周报 0-1`) instead of being pushed to the far right edge of the row, where long names could hide them. The count value and its hover/click session list are unchanged; archived rows and the archived toggle keep their previous right-aligned layout.
+
 ## [1.4.3] - 2026-12-21
 
 ### Fixed

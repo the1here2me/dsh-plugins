@@ -7,6 +7,8 @@
 
 import z from '@deepseek-ai/schemastery'
 import { spawn } from 'node:child_process'
+/* @dxy 2026-12-21: 子进程工作目录改用系统临时目录，避免占用插件安装目录 */
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { configuredRelayProviders, endpointKey, normalizeRelayStream, relayContextWindow } from './usage.js'
 
@@ -153,7 +155,9 @@ export function apply(ctx, config) {
       let proc
       try {
         proc = spawn(process.execPath, [DAEMON_PATH], {
-          cwd: fileURLToPath(new URL('.', import.meta.url)),
+          /* 2026-12-21 @dxy修改: 原目录作为 cwd 会被 Windows 占用，pnpm 无法改名替换；改用系统临时目录 */
+          // cwd: fileURLToPath(new URL('.', import.meta.url)),
+          cwd: tmpdir(), // @dxy
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', RELAY_HOST: SERVICE_HOST, RELAY_PORT: String(servicePort), RELAY_UPSTREAM_URL: apiUrl, RELAY_PROTOCOL: current().protocol },
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, detached: false,
         })

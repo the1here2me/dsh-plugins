@@ -217,7 +217,11 @@ window.__ModuleLoader__.load({
 .wt-scroll::-webkit-scrollbar-track{background:transparent}
 .wt-scroll::-webkit-scrollbar-thumb{background:var(--dsw-alias-border-l2);border-radius:3px}
 .wt-scroll-content{display:flex;flex-direction:column;width:max-content;min-width:100%}
-.wt-name{flex:1 0 auto;min-width:max-content;overflow:visible;text-overflow:clip;white-space:nowrap}
+/* 2026-12-21 @dxy修改: 旧 flex 把计数挤到行尾，长名称时易不可见；改为按内容宽度紧跟名称 */
+/* .wt-name{flex:1 0 auto;min-width:max-content;overflow:visible;text-overflow:clip;white-space:nowrap} */
+.wt-name{flex:0 0 auto;min-width:max-content;overflow:visible;text-overflow:clip;white-space:nowrap}
+/* @dxy: 归档行和归档开关保持原右侧对齐，不影响非计数布局 */
+.wt-archived-row .wt-name{flex:1 0 auto}
 .wt-head .wt-refresh-done:disabled{opacity:1;color:var(--dsw-alias-label-primary)}
 .wt-input:focus,.wt-input:focus-visible{outline:none;border-color:var(--dsw-static-deepseek-400);box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-static-deepseek-400) 22%,transparent)}
 body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focus-visible{border-color:color-mix(in srgb,var(--dsw-static-neutral-bluish-50) 55%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-static-neutral-bluish-50) 16%,transparent)}
