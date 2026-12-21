@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-tree",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Folder-bound DSH workspaces with a live file tree, per-folder sessions, session counts, hover lists, and filesystem actions.",
   "license": "MIT",
   "repository": {
