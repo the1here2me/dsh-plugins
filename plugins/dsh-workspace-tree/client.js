@@ -248,7 +248,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 .wt-tabs-more:hover,.wt-tabs-more[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}
 .wt-tabs-menu .wt-menu-item:disabled{opacity:.42;cursor:default}
 .wt-tabs-menu .wt-menu-item:disabled:hover{background:transparent}
-.wt-tabs-restore{position:fixed;z-index:10010;width:264px;max-height:310px;overflow-y:auto;padding:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)}
+/* 2026-12-21 @dxy修改: 旧 z-index 10010 高于 DSH 原生菜单 1100，会把右键菜单盖住；降到 1090，让原生菜单叠在可见折叠框上方 */
+/* .wt-tabs-restore{position:fixed;z-index:10010;width:264px;max-height:310px;overflow-y:auto;padding:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)} */
+.wt-tabs-restore{position:fixed;z-index:1090;width:264px;max-height:310px;overflow-y:auto;padding:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)}
 .wt-tabs-restore-head{padding:4px 7px 6px;border-bottom:0.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:17px}
 .wt-tabs-restore-list{display:flex;flex-direction:column;gap:1px;padding-top:4px}
 .wt-tab-restore-row{display:flex;align-items:center;gap:6px;width:100%;min-width:0;padding:6px 7px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;text-align:left;cursor:pointer}
@@ -404,8 +406,10 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const [minimized, setMinimized] = useState(() => new Set())
       const [menu, setMenu] = useState(null)
       const [restoreOpen, setRestoreOpen] = useState(false)
-      // @dxy 2026-12-21: 原生右键菜单打开期间保留折叠框挂载，只隐藏以保住 DSH 的焦点锚点
-      const [restoreHiddenForMenu, setRestoreHiddenForMenu] = useState(false)
+      // @dxy修改 2026-12-21: 旧版为保住焦点锚点隐藏了折叠框；现在保持可见并让原生菜单叠在它上方
+      // const [restoreHiddenForMenu, setRestoreHiddenForMenu] = useState(false)
+      const [restoreKeptForMenu, setRestoreKeptForMenu] = useState(false)
+      const [nativeMenuOpen, setNativeMenuOpen] = useState(false)
       const [restorePos, setRestorePos] = useState({ left: 0, top: 0 })
       const [overflowIds, setOverflowIds] = useState([])
       const [rect, setRect] = useState(null)
@@ -421,7 +425,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       const missingTabsTimerRef = useRef(null)
       const closeRestore = useCallback(() => {
         setRestoreOpen(false)
-        setRestoreHiddenForMenu(false)
+        setRestoreKeptForMenu(false)
       }, [])
 
       const persistClosedAll = useCallback(closed => {
@@ -608,14 +612,26 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       useEffect(() => {
         if (!restoreOpen) return undefined
         const close = event => {
-          // @dxy修改 2026-12-21: 隐藏期间不卸载折叠框，避免 DSH 判定焦点锚点消失而关闭正在操作的原生菜单
-          if (restoreHiddenForMenu) return
+          // @dxy修改 2026-12-21: 原生菜单打开期间不卸载可见的折叠框，避免 DSH 判定焦点锚点消失而关闭菜单
+          if (restoreKeptForMenu) return
           if (event.target?.closest?.('.wt-tabs-restore, .wt-tabs-more') !== null && event.target?.closest?.('.wt-tabs-restore, .wt-tabs-more') !== undefined) return
           closeRestore()
         }
         window.addEventListener('pointerdown', close, true)
         return () => window.removeEventListener('pointerdown', close, true)
-      }, [restoreOpen, restoreHiddenForMenu, closeRestore])
+      }, [restoreOpen, restoreKeptForMenu, closeRestore])
+
+      // @dxy 2026-12-21: 跟踪原生菜单开关；菜单关闭后解除防卸载保护，折叠框保持可见并恢复普通外部点击关闭
+      useEffect(() => {
+        let alive = true
+        const sync = () => { if (alive) setNativeMenuOpen(host.hasOpenMenu()) }
+        sync()
+        const dispose = host.subscribeMenu(sync)
+        return () => { alive = false; if (typeof dispose === 'function') dispose() }
+      }, [host])
+      useEffect(() => {
+        if (restoreKeptForMenu && !nativeMenuOpen) setRestoreKeptForMenu(false)
+      }, [restoreKeptForMenu, nativeMenuOpen])
 
       useEffect(() => {
         if (menu === null) return undefined
@@ -866,7 +882,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         event.stopPropagation()
         // @dxy修改 2026-12-21: 折叠框内右键不能立刻卸载触发器，否则 DSH 原生菜单会因焦点锚点消失而秒关
         const fromRestore = event.currentTarget instanceof Element && event.currentTarget.closest('.wt-tabs-restore') !== null
-        if (fromRestore) setRestoreHiddenForMenu(true)
+        if (fromRestore) setRestoreKeptForMenu(true)
         else closeRestore()
         setMenu(null)
         const index = visibleIds.indexOf(id)
@@ -874,11 +890,11 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }
       const toggleRestore = event => {
         if (overflowIds.length === 0) return
-        if (restoreOpen && !restoreHiddenForMenu) { closeRestore(); return }
+        if (restoreOpen) { closeRestore(); return }
         const box = event.currentTarget.getBoundingClientRect()
         setRestorePos({ left: Math.max(8, Math.min(box.right - 264, window.innerWidth - 272)), top: Math.min(box.bottom + 6, Math.max(8, window.innerHeight - 130)) })
         setMenu(null)
-        setRestoreHiddenForMenu(false)
+        setRestoreKeptForMenu(false)
         setRestoreOpen(true)
       }
 
@@ -922,7 +938,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             }, '×'))
           })),
           overflowIds.length === 0 ? null : h('button', {
-            type: 'button', className: 'wt-tabs-more', 'aria-expanded': restoreOpen && !restoreHiddenForMenu, 'aria-label': t('tabList'), title: t('tabList'),
+            type: 'button', className: 'wt-tabs-more', 'aria-expanded': restoreOpen, 'aria-label': t('tabList'), title: t('tabList'),
             onClick: toggleRestore,
           }, h(Icon, { name: 'chevron-down', size: 13 }))),
         menu === null || byId[menu.id] === undefined ? null : h('div', {
@@ -944,7 +960,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           type: 'button', role: 'menuitem', className: 'wt-menu-item', disabled: menuIndex < 0 || menuIndex >= visibleIds.length - 1,
           onClick: () => moveTab(menu.id, 'last'),
         }, '⇥ ', t('tabMoveLast'))),
-        restoreOpen && overflowIds.length > 0 ? h('div', { className: 'wt-tabs-restore', style: { left: `${restorePos.left}px`, top: `${restorePos.top}px`, visibility: restoreHiddenForMenu ? 'hidden' : undefined }, 'aria-hidden': restoreHiddenForMenu ? 'true' : undefined, role: 'dialog', 'aria-label': t('tabRestoreTitle') },
+        // @dxy修改 2026-12-21: 移除旧版的 visibility:hidden / aria-hidden，折叠框在原生菜单旁边保持可见
+        restoreOpen && overflowIds.length > 0 ? h('div', { className: 'wt-tabs-restore', style: { left: `${restorePos.left}px`, top: `${restorePos.top}px` }, role: 'dialog', 'aria-label': t('tabRestoreTitle') },
           h('div', { className: 'wt-tabs-restore-head' }, t('tabRestoreTitle')),
           h('div', { className: 'wt-tabs-restore-list' }, overflowIds.map(id => {
             const row = byId[id]

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.7] - 2026-12-21
+
+### Fixed
+
+- Right-clicking an overflow tab now keeps the overflow popup visible alongside DSH's native context menu instead of hiding the popup while the menu is open. The popup remains mounted to preserve the focused trigger anchor; its z-index is lowered from 10010 to 1090 so DSH's native menu portal at 1100 renders above the still-visible popup. A native-menu action still closes the popup, while dismissing the native menu leaves the popup open for normal outside-click or chevron-toggle closing.
+
 ## [1.4.6] - 2026-12-21
 
 ### Fixed
