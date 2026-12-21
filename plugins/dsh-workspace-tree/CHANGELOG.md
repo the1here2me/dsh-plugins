@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.5] - 2026-12-21
+
+### Fixed
+
+- Top session tabs now hide whenever a non-conversation main panel is selected, including any plugin page, by following DSH's native `layout.panelInfo.activePanelId` instead of matching individual plugins. Returning to the conversation clears the stale header measurement and rebinds the ResizeObserver to the newly mounted native header, restoring the tab strip and its preserved order/minimized state.
+- Session tabs keep a fixed 170px width instead of shrinking to 80px, so narrowing either sidebar immediately moves clipped tabs into the overflow chevron menu rather than squeezing them.
+
 ## [1.4.4] - 2026-12-21
 
 ### Changed

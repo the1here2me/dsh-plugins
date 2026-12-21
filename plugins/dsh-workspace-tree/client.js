@@ -231,7 +231,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 .wt-tabs *{box-sizing:border-box}
 .wt-tabs-strip{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .wt-tabs-strip::-webkit-scrollbar{display:none}
-.wt-tab{position:relative;display:flex;align-items:center;gap:5px;flex:0 1 180px;width:180px;min-width:80px;max-width:170px;height:28px;padding:0 28px 0 10px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer}
+/* 2026-12-21 @dxy修改: 旧值允许页签被挤到 80px 才收纳；改为固定 170px，宽度不足时立即进入溢出菜单 */
+/* .wt-tab{position:relative;display:flex;align-items:center;gap:5px;flex:0 1 180px;width:180px;min-width:80px;max-width:170px;height:28px;padding:0 28px 0 10px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer} */
+.wt-tab{position:relative;display:flex;align-items:center;gap:5px;flex:0 0 170px;width:170px;min-width:0;max-width:170px;height:28px;padding:0 28px 0 10px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer}
 .wt-tab:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-base))}
 .wt-tab-active,.wt-tab-active:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-primary)}
 .wt-tab-active.wt-tab-active-focused,.wt-tab-active.wt-tab-active-focused:hover{border:0;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 30%,transparent);color:var(--dsw-alias-label-primary)}
@@ -384,6 +386,16 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         const dispose = host.subscribe(update)
         return () => { alive = false; if (typeof dispose === 'function') dispose() }
       }, [host])
+      // @dxy 2026-12-21: 订阅 DSH 原生主面板选择，null 为会话、非 null 为任意插件主页面
+      const [panelInfo, setPanelInfo] = useState(() => host.getPanelInfo())
+      useEffect(() => {
+        let alive = true
+        const update = () => { if (alive) setPanelInfo(host.getPanelInfo()) }
+        update()
+        const dispose = host.subscribePanel(update)
+        return () => { alive = false; if (typeof dispose === 'function') dispose() }
+      }, [host])
+      const conversationVisible = (panelInfo?.activePanelId ?? null) === null
       const byId = snapshot?.byId ?? {}
       const rows = Object.values(byId)
       const activeRow = rows.find(row => (row.retainedBy?.mainView ?? 0) > 0)
@@ -468,6 +480,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           document.removeEventListener('visibilitychange', onVisibility)
         }
       }, [])
+
+      // @dxy修改 2026-12-21: 离开会话主视图时收起页签的浮层菜单，返回后不残留
+      useEffect(() => {
+        if (conversationVisible) return
+        setMenu(null)
+        setRestoreOpen(false)
+      }, [conversationVisible])
 
       useLayoutEffect(() => {
         if (!prefsLoaded || activeId === null) return
@@ -611,7 +630,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       // Keep the active tab reachable after switching through the dropdown,
       // a sidebar click, or a reorder. Only the strip scrolls, never the page.
       useEffect(() => {
-        if (activeId === null) return undefined
+        // @dxy修改 2026-12-21: 非会话主视图不滚动已隐藏的页签条
+        if (activeId === null || !conversationVisible) return undefined
         const frame = requestAnimationFrame(() => {
           const strip = stripRef.current
           const tab = strip?.querySelector('[data-wt-tab-active="true"]')
@@ -622,13 +642,17 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           else if (box.right > viewport.right) strip.scrollLeft += box.right - viewport.right
         })
         return () => cancelAnimationFrame(frame)
-      }, [activeId, order, minimized])
+      }, [activeId, order, minimized, conversationVisible])
 
       const total = order.length
       const hasTabs = total > 0
       const activeBlank = activeRow?.blank === true
       useLayoutEffect(() => {
-        if (!hasTabs) return undefined
+        // @dxy修改 2026-12-21: 切到任意插件主页面时清掉旧标题栏坐标并释放观察器；返回会话时重新测量新标题栏
+        if (!hasTabs || !conversationVisible) {
+          setRect(null)
+          return undefined
+        }
         let frame = 0
         let observedHeader = null
         let observedTitleRow = null
@@ -702,7 +726,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           window.removeEventListener('resize', schedule)
           observer?.disconnect()
         }
-      }, [hasTabs, activeId, activeBlank])
+      }, [hasTabs, activeId, activeBlank, conversationVisible])
 
       const titleOf = row => {
         const title = typeof row?.title === 'string' ? row.title.trim() : ''
@@ -716,7 +740,11 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       // overflow dropdown. Recompute after scrolling, resizing, or reordering.
       useEffect(() => {
         const strip = stripRef.current
-        if (!strip) return undefined
+        // @dxy修改 2026-12-21: 隐藏时清空溢出状态；返回会话后重新观察页签条
+        if (!strip || !conversationVisible) {
+          setOverflowIds(prev => prev.length === 0 ? prev : [])
+          return undefined
+        }
         let frame = 0
         const measureOverflow = () => {
           const viewport = strip.getBoundingClientRect()
@@ -745,7 +773,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           window.removeEventListener('resize', schedule)
           observer?.disconnect()
         }
-      }, [visibleKey, rect?.left, rect?.width])
+      }, [visibleKey, rect?.left, rect?.width, conversationVisible])
       useEffect(() => {
         if (overflowIds.length === 0 && restoreOpen) setRestoreOpen(false)
       }, [overflowIds, restoreOpen])
@@ -839,7 +867,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         setRestoreOpen(true)
       }
 
-      if (!hasTabs || visibleIds.length === 0) return null
+      // @dxy修改 2026-12-21: 页签浮层只在 DSH 当前主视图确为会话时渲染，不按插件名逐个判断
+      if (!hasTabs || visibleIds.length === 0 || !conversationVisible) return null
       const style = rect === null
         ? { left: '0px', top: '0px', width: '0px', height: '0px', visibility: 'hidden' }
         : { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` }
@@ -1948,7 +1977,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
     }
 
     return {
-      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight', 'contextMenus'],
+      // @dxy修改 2026-12-21: 注入原生 layout 服务，通用识别任意插件主面板
+      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight', 'contextMenus', 'layout'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
@@ -2010,6 +2040,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           },
           getSnapshot: () => ctx.sessions.list.getSnapshot(),
           subscribe: listener => ctx.sessions.list.subscribe(listener),
+          // @dxy 2026-12-21: DSH 原生当前主面板状态；activePanelId 为 null 才是会话页
+          getPanelInfo: () => ctx.layout.panelInfo.getSnapshot(),
+          subscribePanel: listener => ctx.layout.panelInfo.subscribe(listener),
           archiveSession: sessionId => ctx.uiWorkspace.archiveSession(sessionId),
           unarchiveSession: sessionId => ctx.uiWorkspace.unarchiveSession(sessionId),
           openFile: filePath => {
