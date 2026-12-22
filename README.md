@@ -25,19 +25,49 @@ github:the1here2me/dsh-plugins#path:/plugins/dsh-relay-proxy
 ## 目录结构
 
 ```text
-dsh-plugins/
+deepseek-harness-plugins/
+├─ .gitignore
 ├─ LICENSE
 ├─ README.md
 └─ plugins/
    ├─ dsh-global-rules-hooks/
+   │  ├─ package.json
+   │  ├─ index.js
+   │  ├─ client.js
+   │  ├─ cordis.patch.yml
+   │  ├─ locale/
+   │  ├─ icon.svg
+   │  ├─ test/
+   │  ├─ README.md
+   │  ├─ CHANGELOG.md
+   │  └─ LICENSE
+   ├─ dsh-relay-proxy/
+   │  ├─ package.json
+   │  ├─ index.js
+   │  ├─ client.js
+   │  ├─ relay-daemon.mjs
+   │  ├─ usage.js
+   │  ├─ cordis.patch.yml
+   │  ├─ locale/
+   │  ├─ test/
+   │  ├─ README.md
+   │  ├─ CHANGELOG.md
+   │  └─ LICENSE
    └─ dsh-workspace-tree/
       ├─ package.json
       ├─ index.js
       ├─ client.js
+      ├─ relocate.js
+      ├─ session-directories.js
+      ├─ session-migrate.mjs
+      ├─ offline-migrate.mjs
       ├─ cordis.patch.yml
       ├─ locale/
       ├─ icon.svg
-      └─ test/
+      ├─ test/
+      ├─ README.md
+      ├─ CHANGELOG.md
+      └─ LICENSE
 ```
 
 ## 许可
