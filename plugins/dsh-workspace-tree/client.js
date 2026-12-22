@@ -54,6 +54,7 @@ window.__ModuleLoader__.load({
       locateActiveDir: '定位当前会话目录', locateNoSession: '当前没有打开的会话窗口', locateUnbound: '当前会话所在目录未绑定到此工作树', locateNotFound: '未能展开当前会话目录，请刷新目录后重试',
       tabsAria: '已打开的会话', tabMinimize: '最小化（后台继续运行）', tabMoveLeft: '左移', tabMoveRight: '右移',
       tabMoveFirst: '移到头部', tabMoveLast: '移到末尾', tabList: '展开未显示的页签', tabRestoreTitle: '未显示的页签',
+      tabRunning: '运行中', tabBackgroundRunning: '后台静默运行中', tabHiddenRunning: '收起的页签中有后台运行任务',
       tabCloseOthers: '关闭其它页签', tabCloseAll: '关闭所有页签',
     }
     const en = {
@@ -96,6 +97,7 @@ window.__ModuleLoader__.load({
       locateActiveDir: 'Locate current session folder', locateNoSession: 'No session window is open', locateUnbound: 'The current session folder is not bound to this workspace tree', locateNotFound: 'Could not reveal the current session folder. Refresh directories and try again.',
       tabsAria: 'Open sessions', tabMinimize: 'Minimize (keeps running in background)', tabMoveLeft: 'Move left', tabMoveRight: 'Move right',
       tabMoveFirst: 'Move to start', tabMoveLast: 'Move to end', tabList: 'Show hidden tabs', tabRestoreTitle: 'Hidden tabs',
+      tabRunning: 'Running', tabBackgroundRunning: 'Running silently in background', tabHiddenRunning: 'A hidden tab is running in the background',
       tabCloseOthers: 'Close other tabs', tabCloseAll: 'Close all tabs',
     }
     const dictionaries = { zh, en, ja: en, es: en, fr: en, de: en, ru: en, pt: en }
@@ -248,11 +250,16 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 .wt-tab-title{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.4}
 .wt-tab-mode{display:inline-block;flex:none;height:auto;padding:0 2px;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;font-weight:400;letter-spacing:0;white-space:nowrap}
 .wt-tab-active .wt-tab-mode{background:transparent;color:var(--dsw-alias-label-secondary)}
+.wt-tab .wt-tab-mode-running,.wt-tab-active .wt-tab-mode-running{position:relative;z-index:0;color:var(--dsw-alias-brand-primary,#3b82f6);animation:wt-tab-running-pulse 1.3s ease-in-out infinite}
+.wt-tab-mode-running::before{content:'';position:absolute;inset:-3px -4px;z-index:-1;border-radius:5px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3b82f6) 20%,transparent);pointer-events:none}
+@keyframes wt-tab-running-pulse{0%,100%{opacity:1}50%{opacity:.38}}
+@media (prefers-reduced-motion:reduce){.wt-tab .wt-tab-mode-running,.wt-tab-active .wt-tab-mode-running{animation:none;opacity:.9}}
 .wt-tab-x{position:absolute;top:4px;right:4px;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:15px;line-height:1;cursor:pointer;opacity:0;pointer-events:none}
 .wt-tab:hover .wt-tab-x,.wt-tab:focus-within .wt-tab-x,.wt-tab-active .wt-tab-x{opacity:1;pointer-events:auto}
 .wt-tab-x:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
-.wt-tabs-more{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.wt-tabs-more{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .wt-tabs-more:hover,.wt-tabs-more[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}
+.wt-tabs-more.wt-tabs-more-running{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3b82f6) 20%,transparent);color:var(--dsw-alias-brand-primary,#3b82f6);animation:wt-tab-running-pulse 1.3s ease-in-out infinite}
 .wt-tabs-menu .wt-menu-item:disabled{opacity:.42;cursor:default}
 .wt-tabs-menu .wt-menu-item:disabled:hover{background:transparent}
 /* 2026-12-21 @dxy修改: 旧 z-index 10010 高于 DSH 原生菜单 1100，会把右键菜单盖住；降到 1090，让原生菜单叠在可见折叠框上方 */
@@ -306,6 +313,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       openFolder: path => request('/folder/open', { method: 'POST', body: JSON.stringify({ path }) }),
       openFileFolder: path => request('/file/open-folder', { method: 'POST', body: JSON.stringify({ path }) }),
       createSession: cwd => request('/session/create', { method: 'POST', body: JSON.stringify({ cwd }) }),
+      // @dxy 2026-12-22: 左上角新会话先解析默认工作区，没有时由 Host 自动创建并绑定
+      resolveDefaultWorkspace: () => request('/workspace/default/resolve', { method: 'POST' }),
       deleteSession: sessionId => request('/session/delete', { method: 'POST', body: JSON.stringify({ sessionId }) }),
     }
 
@@ -946,7 +955,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         host.openMenu({ kind: 'workspaceTree.tab', value: { id, currentTitle, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1, canCloseOthers: totalTabs > 1, canCloseAll: totalTabs > 0 } }, { x: event.clientX, y: event.clientY })
       }
       const toggleRestore = event => {
-        if (overflowIds.length === 0) return
+        const hiddenCount = order.filter(item => byId[item] !== undefined && (minimized.has(item) || overflowIds.includes(item))).length
+        if (hiddenCount === 0) return
         if (restoreOpen) { closeRestore(); return }
         const box = event.currentTarget.getBoundingClientRect()
         setRestorePos({ left: Math.max(8, Math.min(box.right - 264, window.innerWidth - 272)), top: Math.min(box.bottom + 6, Math.max(8, window.innerHeight - 130)) })
@@ -961,6 +971,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         ? { left: '0px', top: '0px', width: '0px', height: '0px', visibility: 'hidden' }
         : { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` }
       const menuIndex = menu === null ? -1 : visibleIds.indexOf(menu.id)
+      // @dxy 2026-12-22: 未显示的页签同时包含横向溢出项和点 × 最小化到后台的项，统一列出以便看到运行状态
+      const hiddenIds = order.filter(id => byId[id] !== undefined && (minimized.has(id) || overflowIds.includes(id)))
+      const hiddenRunning = hiddenIds.some(id => byId[id].running === true)
       return h(Fragment, null,
         h('style', null, CSS),
         h('div', {
@@ -975,11 +988,13 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             const title = titleOf(row)
             const mode = modeInfo(row.projectionValues?.agentPreset ?? row.agentPreset)
             const active = id === activeId
+            const running = row.running === true
+            const stateLabel = running ? (active ? t('tabRunning') : t('tabBackgroundRunning')) : mode.title
             const focusedActive = active && windowFocused
             return h('div', {
               key: 'wt-tab:' + id, role: 'tab', tabIndex: 0, 'aria-selected': active,
               'data-wt-tab-id': id, 'data-wt-tab-active': active ? 'true' : undefined,
-              className: 'wt-tab' + (active ? ' wt-tab-active' : '') + (focusedActive ? ' wt-tab-active-focused' : ''), title: `${title} (${mode.title})`,
+              className: 'wt-tab' + (active ? ' wt-tab-active' : '') + (focusedActive ? ' wt-tab-active-focused' : ''), title: `${title} (${stateLabel})`,
               onClick: () => { setMenu(null); closeRestore(); switchTab(id) },
               onKeyDown: event => {
                 if (event.target !== event.currentTarget) return
@@ -988,14 +1003,14 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
               onContextMenu: event => openTabMenu(event, id),
             },
             h('span', { className: 'wt-tab-title' }, title),
-            h('span', { className: 'wt-tab-mode' }, mode.label),
+            h('span', { className: 'wt-tab-mode' + (running ? ' wt-tab-mode-running' : ''), title: running ? stateLabel : undefined }, mode.label),
             h('button', {
               type: 'button', className: 'wt-tab-x', title: t('tabMinimize'), 'aria-label': `${t('tabMinimize')} ${title}`,
               onClick: event => minimizeTab(id, event),
             }, '×'))
           })),
-          overflowIds.length === 0 ? null : h('button', {
-            type: 'button', className: 'wt-tabs-more', 'aria-expanded': restoreOpen, 'aria-label': t('tabList'), title: t('tabList'),
+          hiddenIds.length === 0 ? null : h('button', {
+            type: 'button', className: 'wt-tabs-more' + (hiddenRunning ? ' wt-tabs-more-running' : ''), 'aria-expanded': restoreOpen, 'aria-label': hiddenRunning ? `${t('tabList')} · ${t('tabHiddenRunning')}` : t('tabList'), title: hiddenRunning ? `${t('tabList')} · ${t('tabHiddenRunning')}` : t('tabList'),
             onClick: toggleRestore,
           }, h(Icon, { name: 'chevron-down', size: 13 }))),
         menu === null || byId[menu.id] === undefined ? null : h('div', {
@@ -1018,22 +1033,24 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
           onClick: () => moveTab(menu.id, 'last'),
         }, '⇥ ', t('tabMoveLast'))),
         // @dxy修改 2026-12-21: 移除旧版的 visibility:hidden / aria-hidden，折叠框在原生菜单旁边保持可见
-        restoreOpen && overflowIds.length > 0 ? h('div', { className: 'wt-tabs-restore', style: { left: `${restorePos.left}px`, top: `${restorePos.top}px` }, role: 'dialog', 'aria-label': t('tabRestoreTitle') },
+        restoreOpen && hiddenIds.length > 0 ? h('div', { className: 'wt-tabs-restore', style: { left: `${restorePos.left}px`, top: `${restorePos.top}px` }, role: 'dialog', 'aria-label': t('tabRestoreTitle') },
           h('div', { className: 'wt-tabs-restore-head' }, t('tabRestoreTitle')),
-          h('div', { className: 'wt-tabs-restore-list' }, overflowIds.map(id => {
+          h('div', { className: 'wt-tabs-restore-list' }, hiddenIds.map(id => {
             const row = byId[id]
             if (row === undefined) return null
             const title = titleOf(row)
             const mode = modeInfo(row.projectionValues?.agentPreset ?? row.agentPreset)
             const active = id === activeId
+            const running = row.running === true
+            const stateLabel = running ? (active ? t('tabRunning') : t('tabBackgroundRunning')) : mode.title
             return h('button', {
-              key: 'wt-overflow:' + id, type: 'button', title: `${title} (${mode.title})`, 'aria-current': active ? 'true' : undefined,
+              key: 'wt-overflow:' + id, type: 'button', title: `${title} (${stateLabel})`, 'aria-current': active ? 'true' : undefined,
               className: 'wt-tab-restore-row' + (active ? ' wt-tab-restore-active' : ''),
               onClick: () => restoreTab(id),
               onContextMenu: event => openTabMenu(event, id),
             },
             h('span', { className: 'wt-tab-restore-title' }, title),
-            h('span', { className: 'wt-tab-mode' }, mode.label))
+            h('span', { className: 'wt-tab-mode' + (running ? ' wt-tab-mode-running' : ''), title: running ? stateLabel : undefined }, mode.label))
           }))) : null)
     }
 
@@ -2203,8 +2220,44 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
-        const nativeStart = Object.getPrototypeOf(ctx.uiWorkspace)?.startSession
+        const nativeStart = Object.getPrototypeOf(ctx.uiWorkspace)?.startSession ?? ctx.uiWorkspace.startSession
         if (typeof nativeStart === 'function' && String(ctx.uiWorkspace.startSession).includes('startSessionProxy')) ctx.uiWorkspace.startSession = nativeStart
+        // @dxy 2026-12-22: 左上角新会话/快捷键未指定工作区时先解析默认工作区，没有则由 Host 自动创建，再走原生创建并复用空白会话
+        const startSessionProxy = function (workspaceId, options) {
+          if (workspaceId !== undefined) return nativeStart.call(ctx.uiWorkspace, workspaceId, options)
+          void (async () => {
+            try {
+              const resolved = await api.resolveDefaultWorkspace()
+              if (options === undefined) {
+                const created = await api.createSession(resolved.directory)
+                host.openSession(created.sessionId)
+                return
+              }
+              const workspaceList = ctx.uiWorkspace.workspaces?.list
+              if (workspaceList?.getSnapshot !== undefined) {
+                let ready = false
+                const deadline = Date.now() + 3000
+                while (Date.now() < deadline) {
+                  const items = workspaceList.getSnapshot()?.items ?? []
+                  if (items.some(item => item.workspaceId === resolved.workspaceId)) { ready = true; break }
+                  await new Promise(resolve => setTimeout(resolve, 50))
+                }
+                if (!ready) {
+                  const created = await api.createSession(resolved.directory)
+                  host.openSession(created.sessionId)
+                  return
+                }
+              }
+              nativeStart.call(ctx.uiWorkspace, resolved.workspaceId, options)
+            } catch (error) {
+              console.error('[workspace-tree] new session in default workspace failed', error)
+            }
+          })()
+        }
+        ctx.effect(() => {
+          ctx.uiWorkspace.startSession = startSessionProxy
+          return () => { if (ctx.uiWorkspace.startSession === startSessionProxy) ctx.uiWorkspace.startSession = nativeStart }
+        }, 'workspace-tree: route new sessions to default workspace')
         const host = {
           t,
           openMenu: (target, point) => ctx.contextMenus.open(target, point),
