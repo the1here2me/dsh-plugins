@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.3] - 2026-12-22
+
+### Added
+
+- Running session tabs now keep their short trailing mode label (标准/创造/PTC/聊天/极简 etc., without the “模式” suffix) and paint a larger rounded brand-blue background behind it with a `::before` layer. The label keeps its original layout box and typography, so titles are not squeezed; the pulse animates opacity only (no scale transform), and reduced-motion users get the same badge without animation. The same shared badge appears in every row of the hidden-tabs menu, which now lists both horizontally clipped tabs and tabs minimized to the background; the overflow chevron itself pulses with the same tinted background whenever any hidden tab is running.
+- Native New Session actions that omit a workspace (top-left titlebar button, new-session shortcut and similar callers) now always open the **默认工作区** workspace. If it does not exist, the Host creates it, binds `<DSH_HOME>/workspace` and registers the native workspace directory; a workspace already owning that directory is reused, an empty 默认工作区 gains the default directory, and explicit workspace choices plus folder-tree New Session actions keep their selected directory.
+
 ## [1.5.2] - 2026-12-21
 
 ### Added

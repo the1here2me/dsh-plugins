@@ -28,6 +28,7 @@ const WORKSPACES_FILE = 'workspaces.json'
 const PENDING_RELOCATIONS_FILE = 'pending-relocations.json'
 const TABS_STATE_FILE = 'tabs-state.json'
 const SESSION_DIRECTORIES_FILE = 'session-directories.json'
+const DEFAULT_WORKSPACE_TITLE = '默认工作区'
 
 export function resolveHome(env = process.env) {
   const configured = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : ''
@@ -579,6 +580,60 @@ async function ensureRegistryWorkspace(ctx, dir) {
   return workspace
 }
 
+/** Directory used by the auto-created default workspace. */
+export function defaultWorkspaceDirectory() {
+  return path.join(resolveHome(), 'workspace')
+}
+
+function ensureDefaultDirectory(dir) {
+  if (!isDirectory(dir)) {
+    try { fs.mkdirSync(dir, { recursive: true }) } catch (error) { throw new Error(`无法创建默认工作区目录：${errorMessage(error)}`) }
+  }
+  if (!isDirectory(dir)) throw new Error(`无法创建默认工作区目录：${dir}`)
+}
+
+/**
+ * Resolve the default workspace for native New Session actions. Prefer the
+ * existing "默认工作区" (or a workspace already owning <DSH_HOME>/workspace);
+ * when neither exists, create the workspace and bind that directory.
+ */
+export async function resolveDefaultWorkspace(ctx) {
+  const defaultDir = path.resolve(defaultWorkspaceDirectory())
+  const defaultKey = normalizeForCompare(defaultDir)
+  const list = readWorkspaces(ctx)
+  let workspace = list.find(item => item.title === DEFAULT_WORKSPACE_TITLE)
+    ?? list.find(item => item.directories.some(entry => normalizeForCompare(entry.path) === defaultKey))
+  let created = false
+  if (workspace === undefined) {
+    ensureDefaultDirectory(defaultDir)
+    const pending = createPendingWorkspace(ctx, DEFAULT_WORKSPACE_TITLE)
+    await bindPendingWorkspace(ctx, pending.id, defaultDir)
+    workspace = readWorkspaces(ctx).find(item => item.id === pending.id)
+    created = true
+  }
+  if (workspace === undefined) throw new Error('默认工作区创建失败')
+  let directory = workspace.directories.find(entry => normalizeForCompare(entry.path) === defaultKey)?.path
+  if (directory === undefined) directory = workspace.directories.find(entry => isDirectory(entry.path))?.path
+  if (directory === undefined) {
+    const owner = list.find(item => item.id !== workspace.id && item.directories.some(entry => normalizeForCompare(entry.path) === defaultKey))
+    if (owner !== undefined) {
+      workspace = owner
+      directory = owner.directories.find(entry => normalizeForCompare(entry.path) === defaultKey)?.path
+    } else {
+      ensureDefaultDirectory(defaultDir)
+      const bound = await bindPendingWorkspace(ctx, workspace.id, defaultDir)
+      directory = bound.directory.path
+      if (directory === undefined) directory = defaultDir
+    }
+  }
+  if (directory !== undefined && normalizeForCompare(directory) === defaultKey && !isDirectory(directory)) ensureDefaultDirectory(directory)
+  if (directory === undefined || !isDirectory(directory)) throw new Error('默认工作区没有可用的绑定目录')
+  const registered = await ensureRegistryWorkspace(ctx, directory)
+  const workspaceId = registered?.id ?? registered?.workspaceId
+  if (typeof workspaceId !== 'string' || workspaceId.length === 0) throw new Error('无法注册默认工作区的原生会话目录')
+  return { workspaceId, pluginWorkspaceId: workspace.id, title: workspace.title, directory, created }
+}
+
 async function removeWorkspace(ctx, id) {
   const list = readWorkspaces(ctx)
   const removed = list.find(workspace => workspace.id === id)
@@ -1094,6 +1149,10 @@ export function apply(ctx) {
         sendJson(res, 200, { ok: true, workspace: createPendingWorkspace(ctx, body.title) })
         return
       }
+      if (method === 'POST' && sub === '/workspace/default/resolve') {
+        sendJson(res, 200, { ok: true, ...(await resolveDefaultWorkspace(ctx)) })
+        return
+      }
       if (method === 'POST' && sub === '/workspace/bind') {
         const body = await readJsonBody(req)
         sendJson(res, 200, { ok: true, ...(await bindPendingWorkspace(ctx, body.id, body.path)) })
@@ -1178,4 +1237,4 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler }))
 }
 
-export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache, readTabsClosedAll, writeTabsClosedAll, readTabsState, writeTabsState, readSessionDirectoryState, writeSessionDirectoryState }
+export const __testing = { projects, projectViews, workspaceViews, readWorkspaces, writeWorkspaces, sessionViews, isDirectory, validateTitle, createSessionAt, addWorkspace, removeWorkspace, renameWorkspace, createPendingWorkspace, bindPendingWorkspace, resolveDefaultWorkspace, defaultWorkspaceDirectory, removeDirectoryFromWorkspace, moveBoundDirectory, purgeAbnormalWorkspace, readPendingWorkspaces, readHiddenWorkspaceIds, writeHiddenWorkspaceIds, readDeletedSessionIds, writeDeletedSessionIds, removeSessionProjectionCache, readTabsClosedAll, writeTabsClosedAll, readTabsState, writeTabsState, readSessionDirectoryState, writeSessionDirectoryState }
