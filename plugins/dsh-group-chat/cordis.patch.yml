@@ -1,0 +1,4 @@
+- insert:
+    - id: group-chat
+      name: 'dsh-group-chat'
+      config: {}

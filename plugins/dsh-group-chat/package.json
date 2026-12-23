@@ -1,0 +1,54 @@
+{
+  "name": "dsh-group-chat",
+  "version": "0.1.7",
+  "description": "Agent group chat over real DSH sessions: bind sessions as members, route @mentions, assign tasks through a SQLite board, and collect replies back into the group.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/the1here2me/dsh-plugins.git",
+    "directory": "plugins/dsh-group-chat"
+  },
+  "homepage": "https://github.com/the1here2me/dsh-plugins/tree/main/plugins/dsh-group-chat",
+  "bugs": {
+    "url": "https://github.com/the1here2me/dsh-plugins/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "core.js",
+    "store.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "scripts": {
+    "test": "node test/offline.test.mjs"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-api-session-controller"
+      ]
+    }
+  }
+}
