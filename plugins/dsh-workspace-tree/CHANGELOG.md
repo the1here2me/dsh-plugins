@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.4] - 2026-12-23
+
+### Fixed
+
+- Running session tab badges now keep pulsing even when the system has animation effects disabled and reports `prefers-reduced-motion: reduce`. The reduced-motion override that set `animation:none` is no longer active, so visible tabs, hidden-tab menu rows and the overflow chevron all use the same opacity-only pulse as intended.
+
 ## [1.5.3] - 2026-12-22
 
 ### Added

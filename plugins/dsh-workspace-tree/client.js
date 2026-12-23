@@ -253,7 +253,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
 .wt-tab .wt-tab-mode-running,.wt-tab-active .wt-tab-mode-running{position:relative;z-index:0;color:var(--dsw-alias-brand-primary,#3b82f6);animation:wt-tab-running-pulse 1.3s ease-in-out infinite}
 .wt-tab-mode-running::before{content:'';position:absolute;inset:-3px -4px;z-index:-1;border-radius:5px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3b82f6) 20%,transparent);pointer-events:none}
 @keyframes wt-tab-running-pulse{0%,100%{opacity:1}50%{opacity:.38}}
-@media (prefers-reduced-motion:reduce){.wt-tab .wt-tab-mode-running,.wt-tab-active .wt-tab-mode-running{animation:none;opacity:.9}}
+/* 2026-12-23 @dxy修改: 旧规则在系统开启“减少动态效果”时关闭运行中页签标记的脉冲，导致用户看不到闪烁；按要求移除该禁用覆盖，始终保留上方基础透明度动画 */
+/* @media (prefers-reduced-motion:reduce){.wt-tab .wt-tab-mode-running,.wt-tab-active .wt-tab-mode-running{animation:none;opacity:.9}} */
 .wt-tab-x{position:absolute;top:4px;right:4px;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:15px;line-height:1;cursor:pointer;opacity:0;pointer-events:none}
 .wt-tab:hover .wt-tab-x,.wt-tab:focus-within .wt-tab-x,.wt-tab-active .wt-tab-x{opacity:1;pointer-events:auto}
 .wt-tab-x:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
