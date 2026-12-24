@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.6] - 2026-12-24
+
+### Changed
+
+- The overflow chevron and its hidden-tabs popup now list only visible tabs horizontally clipped by the tab strip. Tabs minimized to the background with `×` remain in the background and can be restored from the workspace tree; they no longer appear in the overflow menu and no longer make the chevron show when the strip is not full.
+
+## [1.5.5] - 2026-12-24
+
+### Fixed
+
+- The hidden-tab restore popup no longer flashes open and immediately closes when the only hidden tabs are tabs minimized with `×` (no horizontal overflow). Its close condition now follows the same `hiddenIds` set used to render the chevron: minimized tabs or horizontally clipped tabs. Clicking the chevron with minimized tabs present keeps the list open so those tabs can be restored; it closes only when no hidden tabs remain.
+
 ## [1.5.4] - 2026-12-23
 
 ### Fixed

@@ -795,6 +795,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
       }
       const visibleIds = order.filter(id => !minimized.has(id) && byId[id] !== undefined)
       const visibleKey = visibleIds.join('\u0000')
+      // @dxy修改 2026-12-24: 收纳只列横向放不下的可见页签；最小化到后台的页签留在工作区树恢复
+      const hiddenIds = overflowIds.filter(id => byId[id] !== undefined && !minimized.has(id))
+      const hiddenKey = hiddenIds.join('\u0000')
 
       // Only tabs currently clipped by the fixed-width strip belong in the
       // overflow dropdown. Recompute after scrolling, resizing, or reordering.
@@ -835,8 +838,8 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         }
       }, [visibleKey, rect?.left, rect?.width, conversationVisible])
       useEffect(() => {
-        if (overflowIds.length === 0 && restoreOpen) closeRestore()
-      }, [overflowIds, restoreOpen, closeRestore])
+        if (hiddenIds.length === 0 && restoreOpen) closeRestore()
+      }, [hiddenKey, restoreOpen, closeRestore])
 
       const switchTab = id => {
         if (id === activeId) return
@@ -956,7 +959,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         host.openMenu({ kind: 'workspaceTree.tab', value: { id, currentTitle, canLeft: index > 0, canRight: index >= 0 && index < visibleIds.length - 1, canCloseOthers: totalTabs > 1, canCloseAll: totalTabs > 0 } }, { x: event.clientX, y: event.clientY })
       }
       const toggleRestore = event => {
-        const hiddenCount = order.filter(item => byId[item] !== undefined && (minimized.has(item) || overflowIds.includes(item))).length
+        const hiddenCount = hiddenIds.length
         if (hiddenCount === 0) return
         if (restoreOpen) { closeRestore(); return }
         const box = event.currentTarget.getBoundingClientRect()
@@ -972,8 +975,6 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
         ? { left: '0px', top: '0px', width: '0px', height: '0px', visibility: 'hidden' }
         : { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` }
       const menuIndex = menu === null ? -1 : visibleIds.indexOf(menu.id)
-      // @dxy 2026-12-22: 未显示的页签同时包含横向溢出项和点 × 最小化到后台的项，统一列出以便看到运行状态
-      const hiddenIds = order.filter(id => byId[id] !== undefined && (minimized.has(id) || overflowIds.includes(id)))
       const hiddenRunning = hiddenIds.some(id => byId[id].running === true)
       return h(Fragment, null,
         h('style', null, CSS),
