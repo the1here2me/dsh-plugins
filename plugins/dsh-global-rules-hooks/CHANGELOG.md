@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.1] - 2026-12-27
+
+### Changed
+
+- Verified compatibility with DSH 0.4.0-rc.1: the real `agent/pre-step`, `system-prompt/assemble` and `tools/post-execute` hook contracts, settings/config editor and web route APIs are unchanged. Updated `engines.dsh` to `^0.4.0-rc.1`.
+
 ## [1.2.0] - 2026-12-20
 
 ### Changed

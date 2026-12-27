@@ -12,7 +12,7 @@ import {
 import { createRelayServer, normalizeAnthropicUsage, normalizeOpenAIUsage, normalizeUsageTree, transformSseLine, upstreamRequestPath } from '../relay-daemon.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
+const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n')
 const pkg = JSON.parse(read('package.json'))
 const patch = read('cordis.patch.yml')
 const host = read('index.js')
@@ -21,7 +21,8 @@ const usage = read('usage.js')
 
 // Public package identity and files: generic name, no shipped endpoint literals.
 assert.equal(pkg.name, 'dsh-relay-proxy')
-assert.equal(pkg.version, '2.2.1')
+assert.equal(pkg.version, '2.2.2')
+assert.equal(pkg.engines?.dsh, '^0.4.0-rc.1')
 assert.equal(pkg.license, 'MIT')
 assert.equal(pkg.repository.directory, 'plugins/dsh-relay-proxy')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')

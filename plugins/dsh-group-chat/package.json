@@ -1,6 +1,6 @@
 {
   "name": "dsh-group-chat",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Agent group chat over real DSH sessions: bind sessions as members, route @mentions, assign tasks through a SQLite board, and collect replies back into the group.",
   "license": "MIT",
   "repository": {
@@ -35,7 +35,7 @@
     "test": "node test/offline.test.mjs"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {

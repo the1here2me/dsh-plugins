@@ -7,6 +7,7 @@ import { GroupStore, validateName, validateText } from '../store.js'
 import { apply, __testing, validateTaskId, MEMBER_POLICY, TOOL_NAMES, ROUTE_PREFIX } from '../index.js'
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
 const patchText = fs.readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
 assert.ok(patchText.includes(`name: '${manifest.name}'`), 'bundle patch row must reference this package name')
 assert.equal(manifest.private, undefined)

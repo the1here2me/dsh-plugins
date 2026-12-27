@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-tree",
-  "version": "1.5.6",
+  "version": "1.6.0",
   "description": "Folder-bound DSH workspaces with a live file tree, per-folder sessions, session counts, hover lists, and filesystem actions.",
   "license": "MIT",
   "repository": {
@@ -42,7 +42,7 @@
     "icon.svg"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -56,7 +56,8 @@
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-workspace",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
-        "@deepseek-ai/dsh-api-session-controller"
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller"
       ]
     }
   }

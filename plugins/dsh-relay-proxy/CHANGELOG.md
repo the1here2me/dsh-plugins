@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.2] - 2026-12-27
+
+### Changed
+
+- Verified compatibility with DSH 0.4.0-rc.1: `llm/stream`, settings/config editor, schema config and local web settings route contracts are unchanged. Updated `engines.dsh` to `^0.4.0-rc.1`.
+- Offline tests normalize CRLF when reading `cordis.patch.yml` in the patch-shape assertion.
+
 ## [2.2.1] - 2026-12-21
 
 ### Fixed

@@ -71,6 +71,21 @@ function errorMessage(error) {
   return error instanceof Error ? error.message : String(error)
 }
 
+// @dxy修改 2026-12-27: DSH 0.4 workspaces own an environment; read its main directory, with 0.3 path fallback
+function workspaceDirectoryOf(registry, workspace) {
+  if (workspace === null || typeof workspace !== 'object') return undefined
+  const environments = registry?.environments
+  if (typeof environments?.mainDirectory === 'function' && typeof workspace.defaultEnvironmentId === 'string') {
+    try {
+      const directory = environments.mainDirectory(workspace.defaultEnvironmentId)
+      if (typeof directory === 'string' && directory.length > 0) return directory
+    } catch {
+      // Fall through to the legacy shape for older workspace registries.
+    }
+  }
+  return typeof workspace.path === 'string' && workspace.path.length > 0 ? workspace.path : undefined
+}
+
 /**
  * DSH's workspace registry only accepts a session whose cwd equals the
  * workspace path. To open a folder-bound session the built-in conversation UI
@@ -271,11 +286,12 @@ function migrateWorkspaces(ctx) {
     const hidden = readHiddenWorkspaceIds()
     for (const entry of registry.list()) {
       if (hidden.has(entry.id)) continue
+      const directory = workspaceDirectoryOf(registry, entry)
       list.push({
         id: `workspace-${entry.id}`,
-        title: entry.title || path.basename(entry.path),
+        title: entry.title || (directory === undefined ? '工作区' : path.basename(directory)),
         createdAt: entry.createdAt ?? new Date().toISOString(),
-        directories: [{ path: entry.path, addedAt: entry.createdAt ?? new Date().toISOString() }],
+        directories: directory === undefined ? [] : [{ path: directory, addedAt: entry.createdAt ?? new Date().toISOString() }],
       })
     }
   }
@@ -560,7 +576,10 @@ async function createSessionAt(ctx, cwd) {
   requireProjectForPath(ctx, cwdAbs)
   if (!isDirectory(cwdAbs)) throw new Error('目标文件夹不存在')
   const registry = requireService(ctx, 'workspaceRegistry')
-  let workspace = registry.list().find(item => normalizeForCompare(item.path) === normalizeForCompare(cwdAbs))
+  let workspace = registry.list().find(item => {
+    const directory = workspaceDirectoryOf(registry, item)
+    return directory !== undefined && normalizeForCompare(directory) === normalizeForCompare(cwdAbs)
+  })
   if (workspace === undefined) {
     // A dedicated exact-cwd registration lets the built-in conversation UI
     // attach and open this folder's session. Hide it from top-level projects.
@@ -575,7 +594,10 @@ async function createSessionAt(ctx, cwd) {
 
 async function ensureRegistryWorkspace(ctx, dir) {
   const registry = requireService(ctx, 'workspaceRegistry')
-  let workspace = registry.list().find(item => normalizeForCompare(item.path) === normalizeForCompare(dir))
+  let workspace = registry.list().find(item => {
+    const directory = workspaceDirectoryOf(registry, item)
+    return directory !== undefined && normalizeForCompare(directory) === normalizeForCompare(dir)
+  })
   if (workspace === undefined) workspace = await registry.create(dir, path.basename(dir) || undefined)
   return workspace
 }
@@ -670,7 +692,7 @@ async function bindPendingWorkspace(ctx, id, dir) {
     throw new Error(owner.id === workspace.id ? '该目录已经绑定到当前工作区' : `该目录已经绑定到工作区「${owner.title}」`)
   }
   const registered = await ensureRegistryWorkspace(ctx, dirAbs)
-  const directory = { path: registered.path, addedAt: new Date().toISOString() }
+  const directory = { path: workspaceDirectoryOf(requireService(ctx, 'workspaceRegistry'), registered) ?? dirAbs, addedAt: new Date().toISOString() }
   workspace.directories.push(directory)
   writeWorkspaces(list)
   return { workspace: workspaceView(workspace), directory }
@@ -743,7 +765,10 @@ async function ensureNativeWorkspaceRegistration(ctx, directory) {
   try {
     const registry = requireService(ctx, 'workspaceRegistry')
     const key = normalizeForCompare(directory)
-    if (registry.list().some(item => normalizeForCompare(item.path) === key)) return
+    if (registry.list().some(item => {
+      const current = workspaceDirectoryOf(registry, item)
+      return current !== undefined && normalizeForCompare(current) === key
+    })) return
     if (typeof registry.create === 'function') await registry.create(path.resolve(directory))
   } catch (error) {
     warn(ctx, '目录已重新绑定，但同步 DSH 原生工作区登记失败：', errorMessage(error))
@@ -939,10 +964,15 @@ async function pruneUnboundRegistrations(ctx, removedDirectories, remainingWorks
   let hiddenChanged = false
   for (const directory of removedDirectories) {
     if (stillBound.has(normalizeForCompare(directory.path))) continue
-    const registered = registry.list().find(item => normalizeForCompare(item.path) === normalizeForCompare(directory.path))
+    const registered = registry.list().find(item => {
+      const current = workspaceDirectoryOf(registry, item)
+      return current !== undefined && normalizeForCompare(current) === normalizeForCompare(directory.path)
+    })
     if (registered === undefined) continue
+    const registeredRoot = workspaceDirectoryOf(registry, registered)
     for (const child of registry.list()) {
-      if (child.id !== registered.id && hidden.has(child.id) && isInsideRoot(registered.path, child.path)) {
+      const childRoot = workspaceDirectoryOf(registry, child)
+      if (child.id !== registered.id && hidden.has(child.id) && registeredRoot !== undefined && childRoot !== undefined && isInsideRoot(registeredRoot, childRoot)) {
         await registry.delete(child.id)
         hidden.delete(child.id)
         hiddenChanged = true
@@ -1073,8 +1103,10 @@ async function cleanupOrphanRegistrations(ctx) {
     const registry = requireService(ctx, 'workspaceRegistry')
     const bound = new Set(readWorkspaces(ctx).flatMap(workspace => workspace.directories.map(entry => normalizeForCompare(entry.path))))
     for (const workspace of registry.list()) {
-      if (bound.has(normalizeForCompare(workspace.path))) continue
-      if (fs.existsSync(workspace.path)) continue
+      const directory = workspaceDirectoryOf(registry, workspace)
+      if (directory === undefined) continue
+      if (bound.has(normalizeForCompare(directory))) continue
+      if (fs.existsSync(directory)) continue
       await registry.delete(workspace.id)
     }
   } catch (error) {
