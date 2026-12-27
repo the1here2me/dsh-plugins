@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0] - 2026-12-27
+
+### Changed
+
+- Adapted to DSH 0.4.0-rc.1 workspace environments. The removed `Workspace.path` is replaced by `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)` for migration, directory matching, binding, pruning, relocation registration and orphan cleanup; the old `.path` is only a compatibility fallback.
+- Client injects the new `workspaces` service and reads `ctx.workspaces.list` for default-workspace session routing, with the old `uiWorkspace.workspaces` fallback; clearing the session falls back to `ctx.layout.selectPanel(null)` when `clearMain` is unavailable.
+- Updated `engines.dsh` to `^0.4.0-rc.1`, added `@deepseek-ai/dsh-api-workspace-controller` client prefetch metadata, and added an offline regression fixture using only environment-based workspaces without `Workspace.path`.
+
 ## [1.5.6] - 2026-12-24
 
 ### Changed

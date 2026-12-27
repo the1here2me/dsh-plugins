@@ -1,6 +1,6 @@
 {
   "name": "dsh-global-rules-hooks",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Manage global AGENTS.md and a Markdown rule library from DSH settings, with one independently selected MD rule file per real DSH hook.",
   "license": "MIT",
   "repository": {
@@ -38,7 +38,7 @@
     "icon.svg"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {

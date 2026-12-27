@@ -2218,7 +2218,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
     return {
       // @dxy修改 2026-12-21: 注入原生 layout 服务，通用识别任意插件主面板
       // @dxy修改 2026-12-21: 增注 uiSession，读取 DSH 当前实际显示的主会话
-      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight', 'contextMenus', 'layout', 'uiSession'],
+      inject: ['slots', 'locale', 'uiWorkspace', 'sessions', 'workspaces', 'sidebarRight', 'contextMenus', 'layout', 'uiSession'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, dictionaries))
         const t = ctx.locale.bind(NS)
@@ -2235,7 +2235,7 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
                 host.openSession(created.sessionId)
                 return
               }
-              const workspaceList = ctx.uiWorkspace.workspaces?.list
+              const workspaceList = ctx.workspaces?.list ?? ctx.uiWorkspace.workspaces?.list
               if (workspaceList?.getSnapshot !== undefined) {
                 let ready = false
                 const deadline = Date.now() + 3000
@@ -2275,8 +2275,9 @@ body[data-ds-dark-theme] .wt-input:focus,body[data-ds-dark-theme] .wt-input:focu
             ctx.uiWorkspace.startSession()
           },
           clearSession: () => {
-            if (typeof ctx.uiWorkspace.clearMain !== 'function') throw new Error('当前 DSH 版本不支持空白会话视图')
-            ctx.uiWorkspace.clearMain()
+            if (typeof ctx.uiWorkspace.clearMain === 'function') { ctx.uiWorkspace.clearMain(); return }
+            if (typeof ctx.layout?.selectPanel === 'function') { ctx.layout.selectPanel(null); return }
+            throw new Error('当前 DSH 版本不支持空白会话视图')
           },
           getTabsClosedAll: async () => {
             const response = await fetch(API + '/tabs', { credentials: 'same-origin', cache: 'no-store' })

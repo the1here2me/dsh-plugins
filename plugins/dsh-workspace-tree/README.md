@@ -64,7 +64,7 @@ github:the1here2me/dsh-plugins#path:/plugins/dsh-workspace-tree
 
 ## 限制与说明
 
-- 当前实现面向 Windows 版 DSH Desktop。
+- 当前实现面向 Windows 版 DSH Desktop，已适配 `0.4.0-rc.1` 的 workspace environment API。
 - 树是文件系统浏览器：读取目录、新建/删除空文件夹、新建会话后的 `cwd` 都直接使用 Host 上的真实路径。
 - 彻底删除会话只允许删除未在运行中的会话；有确认框且不可恢复，确认删除成功后不显示额外文字提示（失败仍提示原因）。删除会移除该会话的 DSH JSONL 持久化目录；若 DSH 仍保留空闲的内存中 Agent，本插件会立即把该会话从文件树隐藏并写入临时墓碑，等 Host 重启后完全消失。附件是 DSH 共享内容寻址存储，不随会话删除而清理。
 - 某些 DSH 版本把会话严格绑定到“工作区路径必须等于会话 cwd”。本插件会为文件夹会话创建工作区注册表内部的精确路径记录并隐藏它们，所以请在插件中管理可见工作区，不要手动删除这些内部记录。

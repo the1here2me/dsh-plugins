@@ -264,6 +264,70 @@ try {
   assert.equal(defaultBound.directory, path.resolve(defaultDir))
   assert.match(defaultBound.workspaceId, /^w-\d+$/)
 
+  // DSH 0.4: native workspaces own environments; only environments.mainDirectory is available (no Workspace.path).
+  {
+    const previousHome = process.env.DSH_HOME
+    const home04 = path.join(sandbox, 'home-04')
+    const dir04 = path.join(sandbox, 'dir-04')
+    fs.mkdirSync(home04, { recursive: true })
+    fs.mkdirSync(dir04, { recursive: true })
+    process.env.DSH_HOME = home04
+    let nextId = 0
+    const env04 = new Map()
+    const workspaces04 = []
+    const registry04 = {
+      environments: {
+        mainDirectory(id) {
+          const env = env04.get(id)
+          if (env === undefined) throw new Error('missing environment')
+          return env.resources[0].path
+        },
+        async setResources(id, resources) {
+          const env = env04.get(id)
+          env.resources = resources
+          return env
+        },
+      },
+      list: () => workspaces04,
+      get: id => workspaces04.find(item => item.id === id),
+      async create(dir, title) {
+        const directory = path.resolve(dir)
+        const existing = workspaces04.find(item => normalizeForCompare(registry04.environments.mainDirectory(item.defaultEnvironmentId)) === normalizeForCompare(directory))
+        if (existing !== undefined) return existing
+        const id = `w04-${++nextId}`
+        const environmentId = `env-${id}`
+        const at = '2026-12-27T00:00:00.000Z'
+        env04.set(environmentId, { id: environmentId, resources: [{ kind: 'dir', path: directory }], createdAt: at, updatedAt: at })
+        const workspace = { id, defaultEnvironmentId: environmentId, title: title ?? path.basename(directory), createdAt: at, updatedAt: at, sessionIds: [], async detachSession() {} }
+        workspaces04.push(workspace)
+        return workspace
+      },
+      async delete(id) {
+        const index = workspaces04.findIndex(item => item.id === id)
+        if (index < 0) return false
+        const [removed] = workspaces04.splice(index, 1)
+        env04.delete(removed.defaultEnvironmentId)
+        return true
+      },
+    }
+    env04.set('env-legacy-1', { id: 'env-legacy-1', resources: [{ kind: 'dir', path: path.resolve(root) }], createdAt: 'now', updatedAt: 'now' })
+    workspaces04.push({ id: 'workspace-04-1', defaultEnvironmentId: 'env-legacy-1', title: '新版工作区', createdAt: 'now', updatedAt: 'now', sessionIds: [], async detachSession() {} })
+    ctx.get = key => key === 'workspaceRegistry' ? registry04 : undefined
+    const migrated04 = __testing.workspaceViews(ctx)
+    assert.equal(migrated04.length, 1)
+    assert.equal(migrated04[0].title, '新版工作区')
+    assert.equal(migrated04[0].directories[0].path, path.resolve(root))
+    const named04 = __testing.createPendingWorkspace(ctx, '0.4 多目录工作区')
+    const bound04 = await __testing.bindPendingWorkspace(ctx, named04.id, dir04)
+    assert.equal(bound04.directory.path, path.resolve(dir04))
+    assert.equal(workspaces04.length, 2, '0.4 registry created one workspace with an owned environment')
+    assert.equal(typeof workspaces04[1].path, 'undefined', 'the fixture deliberately has no legacy Workspace.path')
+    assert.equal(registry04.environments.mainDirectory(workspaces04[1].defaultEnvironmentId), path.resolve(dir04))
+    assert.equal(await __testing.removeDirectoryFromWorkspace(ctx, named04.id, dir04), true)
+    assert.equal(workspaces04.length, 1)
+    process.env.DSH_HOME = previousHome
+  }
+
   // A bad persistence location (not a per-session directory) never gets removed.
   const unsafeDir = path.join(sessionsRoot, '--project--')
   const unsafeArtifact = path.join(unsafeDir, 'shared.jsonl')
@@ -289,9 +353,11 @@ try {
   assert.equal(route.kind, 'prefix')
   assert.equal(route.path, '/__dsh-workspace-tree')
   assert.equal(typeof route.handler, 'function')
-  assert.equal(manifest.version, '1.5.6')
+  assert.equal(manifest.version, '1.6.0')
+  assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1')
   const clientSource = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(clientSource, /inject: \['slots', 'locale', 'uiWorkspace', 'sessions', 'sidebarRight', 'contextMenus', 'layout', 'uiSession'\]/, 'tabs must use the native layout service and sidebar must read DSH current session binding')
+  assert.match(clientSource, /inject: \['slots', 'locale', 'uiWorkspace', 'sessions', 'workspaces', 'sidebarRight', 'contextMenus', 'layout', 'uiSession'\]/, 'tabs must use the native layout service and sidebar must read DSH current session binding')
+  assert.match(clientSource, /const workspaceList = ctx\.workspaces\?\.list \?\? ctx\.uiWorkspace\.workspaces\?\.list/, 'default-workspace routing must use the 0.4 workspaces service with an older-service fallback')
   assert.match(clientSource, /getPanelInfo: \(\) => ctx\.layout\.panelInfo\.getSnapshot\(\)/)
   assert.match(clientSource, /subscribePanel: listener => ctx\.layout\.panelInfo\.subscribe\(listener\)/)
   assert.match(clientSource, /const conversationVisible = \(panelInfo\?\.activePanelId \?\? null\) === null/)

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.8] - 2026-12-27
+
+### Changed
+
+- Verified compatibility with DSH 0.4.0-rc.1: `sessionController.resolveAgent/create/prompt/list`, agent creation/disposal events, scoped agent tool registration, web routes and client slot services used by the plugin remain compatible. Updated `engines.dsh` to `^0.4.0-rc.1`; no group-chat feature behavior changed.
+
 ## [0.1.7] - 2026-12-22
 
 ### Changed
